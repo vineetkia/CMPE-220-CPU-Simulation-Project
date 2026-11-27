@@ -1,466 +1,421 @@
 /*
  * gen_report.c
- * Makes the tables and traces for our report. Run it with "make report".
+ * Prints the tables and traces for our report, one part at a time. The
+ * Makefile saves each part into report/generated/, then runs pdflatex.
  *
- * It runs our two programs on the simulator and writes LaTeX files into
- * report/generated/. The Makefile then runs pdflatex on report/report.tex.
+ *     ./build/gen_report isa_table > report/generated/isa_table.tex
+ *
+ * Parts: isa_table, cond_table, formats, results, and for each program
+ * (add, mul): _translate, _ram, _trace, like "add_trace".
+ *
  * Because the tables come straight from the simulator, the PDF always shows
- * what the code really does.
- *
- * Run it from the project folder (the Makefile does that).
+ * what the code really does. Like the simulator, this only uses printing.
  */
-#include <ctype.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 #include "cpu.h"
 #include "display.h"
 #include "programs.h"
 
+#define LARROW "$\\leftarrow$"
+
 /* ===================================================================== */
-/* Small helpers                                                          */
+/* Printing helpers                                                       */
 /* ===================================================================== */
 
-static void die(const char *message, const char *detail)
+/* Print text with the special LaTeX characters escaped. */
+static void print_tex(const char *s)
 {
-    fprintf(stderr, "gen_report: %s %s\n", message, detail ? detail : "");
-    exit(1);
-}
-
-static char *read_file(const char *path)
-{
-    FILE *f = fopen(path, "rb");
-    char *text;
-    long size;
-
-    if (!f)
-        die("can't open", path);
-    fseek(f, 0, SEEK_END);
-    size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    text = calloc((size_t)size + 1, 1);
-    if (!text || fread(text, 1, (size_t)size, f) != (size_t)size)
-        die("can't read", path);
-    fclose(f);
-    return text;
-}
-
-static FILE *open_generated(const char *name)
-{
-    char path[256];
-    FILE *f;
-
-    snprintf(path, sizeof path, "report/generated/%s", name);
-    f = fopen(path, "w");
-    if (!f)
-        die("can't write", path);
-    return f;
-}
-
-/* A few rotating buffers, so we can use several results in one printf. */
-static char *scratch(void)
-{
-    static char buffers[8][1024];
-    static int next;
-    next = (next + 1) % 8;
-    buffers[next][0] = '\0';
-    return buffers[next];
-}
-
-/* Escape special LaTeX characters. */
-static const char *tex(const char *text)
-{
-    char *out = scratch();
-    size_t n = 0;
-
-    for (; *text && n < 1000; text++) {
-        const char *rep = NULL;
-        switch (*text) {
-        case '\\': rep = "\\textbackslash{}"; break;
-        case '&':  rep = "\\&"; break;
-        case '%':  rep = "\\%"; break;
-        case '$':  rep = "\\$"; break;
-        case '#':  rep = "\\#"; break;
-        case '_':  rep = "\\_"; break;
-        case '{':  rep = "\\{"; break;
-        case '}':  rep = "\\}"; break;
-        case '~':  rep = "\\textasciitilde{}"; break;
-        case '^':  rep = "\\textasciicircum{}"; break;
-        }
-        if (rep) {
-            strcpy(out + n, rep);
-            n += strlen(rep);
-        } else {
-            out[n++] = *text;
+    for (; *s; s++) {
+        switch (*s) {
+        case '\\': printf("\\textbackslash{}"); break;
+        case '&':  printf("\\&"); break;
+        case '%':  printf("\\%%"); break;
+        case '$':  printf("\\$"); break;
+        case '#':  printf("\\#"); break;
+        case '_':  printf("\\_"); break;
+        case '{':  printf("\\{"); break;
+        case '}':  printf("\\}"); break;
+        case '~':  printf("\\textasciitilde{}"); break;
+        case '^':  printf("\\textasciicircum{}"); break;
+        default:   putchar(*s); break;
         }
     }
-    out[n] = '\0';
-    return out;
 }
 
-/* Like tex(), but "<-" and "->" become real arrows and "3 x 2" gets a times sign. */
-static const char *arrows(const char *text)
+static int is_digit(char c)
 {
-    const char *in = tex(text);
-    char *out = scratch();
-    size_t n = 0;
+    return c >= '0' && c <= '9';
+}
 
-    for (; *in && n < 1000; in++) {
-        if (in[0] == '<' && in[1] == '-') {
-            strcpy(out + n, "$\\leftarrow$");
-            n += strlen(out + n);
-            in++;
-        } else if (in[0] == '-' && in[1] == '>') {
-            strcpy(out + n, "$\\rightarrow$");
-            n += strlen(out + n);
-            in++;
-        } else if (strncmp(in, " x ", 3) == 0 && n > 0 && isdigit((unsigned char)out[n - 1]) &&
-                   isdigit((unsigned char)in[3])) {
-            strcpy(out + n, " $\\times$ ");
-            n += strlen(out + n);
-            in += 2;
+/* Like print_tex(), but "<-" and "->" become real arrows and "3 x 2" gets a times sign. */
+static void print_arrows(const char *s)
+{
+    char last = 0;
+
+    for (; *s; s++) {
+        if (s[0] == '<' && s[1] == '-') {
+            printf(LARROW);
+            s++;
+        } else if (s[0] == '-' && s[1] == '>') {
+            printf("$\\rightarrow$");
+            s++;
+        } else if (text_starts(s, " x ") && is_digit(last) && is_digit(s[3])) {
+            printf(" $\\times$ ");
+            s += 2;
         } else {
-            out[n++] = *in;
+            char one[2];
+            one[0] = *s;
+            one[1] = '\0';
+            print_tex(one);
         }
+        last = *s;
     }
-    out[n] = '\0';
-    return out;
 }
 
-static const char *bits_of(unsigned value, int n)
+static void print_bits(unsigned value, int n)
 {
-    char *out = scratch();
     int i;
-    for (i = 0; i < n; i++)
-        out[i] = ((value >> (n - 1 - i)) & 1) ? '1' : '0';
-    out[n] = '\0';
-    return out;
+    for (i = n - 1; i >= 0; i--)
+        putchar(((value >> i) & 1) ? '1' : '0');
+}
+
+/* A value's ASCII in square brackets, like "[.P]". */
+static void print_ascii(unsigned value, int bits)
+{
+    char ascii[3];
+
+    value_ascii(value, bits, ascii);
+    putchar('[');
+    print_tex(ascii);
+    putchar(']');
 }
 
 /* ===================================================================== */
 /* Instruction set tables                                                 */
 /* ===================================================================== */
 
-#define L "$\\leftarrow$"
-
 static const struct {
     const char *name, *pattern, *format, *what, *flags;
 } ENCODING[] = {
     {"HALT", "0000 0000 0000 0000", "N", "stop the CPU", "none"},
-    {"ADD", "0001 ddd sss ttt 000", "R", "rd " L " rs + rt", "Z N C V"},
-    {"SUB", "0010 ddd sss ttt 000", "R", "rd " L " rs $-$ rt", "Z N C V"},
-    {"MUL", "0011 ddd sss ttt 000", "R", "rd " L " rs $\\times$ rt", "Z N C V"},
-    {"AND", "0100 ddd sss ttt 000", "R", "rd " L " rs AND rt", "Z N"},
-    {"OR", "0101 ddd sss ttt 000", "R", "rd " L " rs OR rt", "Z N"},
-    {"ADDI", "0110 ddd sss iiiiii", "I", "rd " L " rs + imm6", "Z N C V"},
-    {"LI", "0111 ddd iiiiiiiii", "L", "rd " L " imm9", "none"},
-    {"LD", "1000 rrr 0 aaaaaaaa", "M", "r " L " RAM[addr8]", "none"},
-    {"LD", "1000 rrr 1 bbb iiiii", "MX", "r " L " RAM[rb+imm5]", "none"},
-    {"ST", "1001 rrr 0 aaaaaaaa", "M", "RAM[addr8] " L " r", "none"},
-    {"ST", "1001 rrr 1 bbb iiiii", "MX", "RAM[rb+imm5] " L " r", "none"},
+    {"ADD", "0001 ddd sss ttt 000", "R", "rd " LARROW " rs + rt", "Z N C V"},
+    {"SUB", "0010 ddd sss ttt 000", "R", "rd " LARROW " rs $-$ rt", "Z N C V"},
+    {"MUL", "0011 ddd sss ttt 000", "R", "rd " LARROW " rs $\\times$ rt", "Z N C V"},
+    {"AND", "0100 ddd sss ttt 000", "R", "rd " LARROW " rs AND rt", "Z N"},
+    {"OR", "0101 ddd sss ttt 000", "R", "rd " LARROW " rs OR rt", "Z N"},
+    {"ADDI", "0110 ddd sss iiiiii", "I", "rd " LARROW " rs + imm6", "Z N C V"},
+    {"LI", "0111 ddd iiiiiiiii", "L", "rd " LARROW " imm9", "none"},
+    {"LD", "1000 rrr 0 aaaaaaaa", "M", "r " LARROW " RAM[addr8]", "none"},
+    {"LD", "1000 rrr 1 bbb iiiii", "MX", "r " LARROW " RAM[rb+imm5]", "none"},
+    {"ST", "1001 rrr 0 aaaaaaaa", "M", "RAM[addr8] " LARROW " r", "none"},
+    {"ST", "1001 rrr 1 bbb iiiii", "MX", "RAM[rb+imm5] " LARROW " r", "none"},
     {"CMP", "1010 000 sss ttt 000", "R", "flags from rs $-$ rt", "Z N C V"},
-    {"Bcc", "1011 cccc aaaaaaaa", "B", "if cond is true: PC " L " addr8", "none"},
-    {"CALL", "1100 0000 aaaaaaaa", "B", "push PC, then PC " L " addr8", "none"},
+    {"Bcc", "1011 cccc aaaaaaaa", "B", "if cond is true: PC " LARROW " addr8", "none"},
+    {"CALL", "1100 0000 aaaaaaaa", "B", "push PC, then PC " LARROW " addr8", "none"},
     {"RET", "1101 0000 0000 0000", "N", "pop PC from the stack", "none"},
-    {"PUSH", "1110 rrr 0 0000 0000", "S", "SP " L " SP$-$1, RAM[SP] " L " r", "none"},
-    {"POP", "1110 rrr 1 0000 0000", "S", "r " L " RAM[SP], SP " L " SP+1", "none"},
+    {"PUSH", "1110 rrr 0 0000 0000", "S", "SP " LARROW " SP$-$1, RAM[SP] " LARROW " r", "none"},
+    {"POP", "1110 rrr 1 0000 0000", "S", "r " LARROW " RAM[SP], SP " LARROW " SP+1", "none"},
     {"OUT", "1111 rrr 0 0000 0000", "S", "print r", "none"},
 };
 
-static void isa_tables(void)
+static void isa_table(void)
+{
+    int i;
+
+    for (i = 0; i < (int)(sizeof ENCODING / sizeof ENCODING[0]); i++)
+        printf("\\texttt{%.4s} & \\texttt{%s} & %s & \\texttt{\\textbf{%.4s} %s} & %s & %s\\\\\n",
+               ENCODING[i].pattern, ENCODING[i].name, ENCODING[i].format, ENCODING[i].pattern,
+               ENCODING[i].pattern + 5, ENCODING[i].what, ENCODING[i].flags);
+}
+
+static void cond_table(void)
 {
     static const struct { const char *when, *c_op; } conds[] = {
         {"always", "none"}, {"Z = 1", "=="}, {"Z = 0", "!="}, {"N $\\ne$ V", "<"},
         {"N = V", ">="}, {"Z = 0 and N = V", ">"}, {"Z = 1 or N $\\ne$ V", "<="},
     };
-    FILE *f = open_generated("isa_table.tex");
-    size_t i;
+    int i;
 
-    for (i = 0; i < sizeof ENCODING / sizeof ENCODING[0]; i++) {
-        char opcode[8];
-        memcpy(opcode, ENCODING[i].pattern, 4);
-        opcode[4] = '\0';
-        fprintf(f, "\\texttt{%s} & \\texttt{%s} & %s & \\texttt{\\textbf{%s} %s} & %s & %s\\\\\n",
-                opcode, ENCODING[i].name, ENCODING[i].format, opcode, ENCODING[i].pattern + 5,
-                ENCODING[i].what, ENCODING[i].flags);
+    for (i = 0; i < 7; i++) {
+        printf("\\texttt{");
+        print_bits((unsigned)i, 4);
+        printf("} & \\texttt{%s} & %s & \\texttt{", cond_name(i), conds[i].when);
+        print_tex(conds[i].c_op);
+        printf("}\\\\\n");
     }
-    fclose(f);
-
-    f = open_generated("cond_table.tex");
-    for (i = 0; i < 7; i++)
-        fprintf(f, "\\texttt{%s} & \\texttt{%s} & %s & \\texttt{%s}\\\\\n", bits_of((unsigned)i, 4),
-                cond_name((int)i), conds[i].when, tex(conds[i].c_op));
-    fclose(f);
 }
 
 /* Draw every instruction format with TikZ. Each bit is 0.62 cm wide. */
-static void format_figure(void)
+static void formats(void)
 {
     static const char *const names[FMT_COUNT] = {
         "R (ALU, CMP)", "I (ADDI)", "L (LI)", "M (LD/ST address)", "MX (LD/ST [rb+imm5])",
         "B (Bcc, CALL)", "S (PUSH/POP/OUT)", "N (HALT, RET)"
     };
     const double scale = 0.62;
-    FILE *f = open_generated("formats.tex");
     double y = 0;
     int b, i;
 
     for (b = 0; b < 16; b++)
-        fprintf(f, "\\node[font=\\tiny\\ttfamily, text=dim] at (%.3f, -0.3) {%d};\n", (15 - b + 0.5) * scale, b);
+        printf("\\node[font=\\tiny\\ttfamily, text=dim] at (%.3f, -0.3) {%d};\n", (15 - b + 0.5) * scale, b);
     for (i = 0; i < FMT_COUNT; i++) {
         const Field *field;
         double x = 0.0;
 
         y -= 0.85;
-        fprintf(f, "\\node[anchor=east, font=\\footnotesize\\sffamily] at (-0.2, %.2f) {%s};\n", y, tex(names[i]));
+        printf("\\node[anchor=east, font=\\footnotesize\\sffamily] at (-0.2, %.2f) {", y);
+        print_tex(names[i]);
+        printf("};\n");
         for (field = FORMATS[i]; field->name; field++) {
             double w = field->width * scale;
             const char *fill = "fld";
-            int all_zero = strspn(field->name, "0") == strlen(field->name);
+            const char *c;
+            int all_zero = 1;
 
-            if (strcmp(field->name, "op") == 0)
+            for (c = field->name; *c; c++)
+                if (*c != '0')
+                    all_zero = 0;
+            if (text_equal(field->name, "op"))
                 fill = "opc";
-            else if (all_zero || strncmp(field->name, "m=", 2) == 0)
+            else if (all_zero || text_starts(field->name, "m="))
                 fill = "fixed";
-            fprintf(f, "\\draw[fill=%s] (%.3f,%.2f) rectangle (%.3f,%.2f);\n", fill, x, y - 0.32, x + w, y + 0.32);
-            fprintf(f, "\\node[font=\\scriptsize\\ttfamily] at (%.3f,%.2f) {%s};\n", x + w / 2, y,
-                    (all_zero && field->width > 4) ? "unused (0)" : tex(field->name));
+            printf("\\draw[fill=%s] (%.3f,%.2f) rectangle (%.3f,%.2f);\n", fill, x, y - 0.32, x + w, y + 0.32);
+            printf("\\node[font=\\scriptsize\\ttfamily] at (%.3f,%.2f) {", x + w / 2, y);
+            if (all_zero && field->width > 4)
+                printf("unused (0)");
+            else
+                print_tex(field->name);
+            printf("};\n");
             x += w;
         }
     }
-    fclose(f);
-}
-
-/* The CPU struct from src/cpu.h, so the report shows how the CPU looks in our program. */
-static void cpu_struct(void)
-{
-    char *header = read_file("src/cpu.h");
-    const char *start = strstr(header, "/* The whole computer. */");
-    const char *end = start ? strstr(start, "} CPU;") : NULL;
-    FILE *f;
-
-    if (!start || !end)
-        die("can't find the CPU struct in", "src/cpu.h");
-    f = open_generated("cpu_struct.tex");
-    fprintf(f, "\\begin{lstlisting}[style=csrc]\n%.*s} CPU;\n\\end{lstlisting}\n",
-            (int)(end - start), start);
-    fclose(f);
-    free(header);
 }
 
 /* ===================================================================== */
-/* One program: C source, hand translation, RAM, trace                    */
+/* One program: hand translation, RAM, trace                              */
 /* ===================================================================== */
-
-/* The C file without the comment block at the top. */
-static void c_listing(const HandProgram *prog, const char *key)
-{
-    char *source = read_file(prog->c_file);
-    const char *p = source, *end = strstr(source, "*/");
-    char name[64];
-    FILE *f;
-
-    if (strncmp(source, "/*", 2) == 0 && end) {
-        p = end + 2;
-        while (*p == '\n')
-            p++;
-    }
-    snprintf(name, sizeof name, "%s_c.tex", key);
-    f = open_generated(name);
-    fprintf(f, "\\begin{lstlisting}[style=csrc]\n%s\\end{lstlisting}\n", p);
-    fclose(f);
-    free(source);
-}
 
 /* Address, C line, our assembly, our binary, hex. */
-static void translation_table(const HandProgram *prog, const char *key)
+static void translation_table(const HandProgram *prog)
 {
-    char name[64];
-    FILE *f;
     int addr;
 
-    snprintf(name, sizeof name, "%s_translate.tex", key);
-    f = open_generated(name);
     for (addr = 0; addr < prog->word_count; addr++) {
         const ProgramWord *w = &prog->words[addr];
         uint16_t word = bin(w->bits);
-        char fields[32];
+        Text fields;
 
+        text_clear(&fields);
         if (addr < prog->code_count)
-            binary_fields(word, fields, sizeof fields);
+            text_fields(&fields, word);
         else
-            binary_plain(word, fields, sizeof fields);
-        fprintf(f, "%s\\texttt{%02X} & \\texttt{%s} & \\texttt{%s} & \\texttt{%s} & \\texttt{%04X}\\\\\n",
-                addr < prog->code_count ? "" : "\\rowcolor{datac}", addr, tex(w->c_line),
-                tex(w->assembly), fields, word);
+            text_bin(&fields, word, 16);
+        printf("%s\\texttt{%02X} & \\texttt{", addr < prog->code_count ? "" : "\\rowcolor{datac}", addr);
+        print_tex(w->c_line);
+        printf("} & \\texttt{");
+        print_tex(w->assembly);
+        printf("} & \\texttt{%s} & \\texttt{%04X}\\\\\n", fields.s, word);
     }
-    fclose(f);
 }
 
 /* RAM rows: address, binary, hex, ASCII, what it is. pc and written add the colors. */
-static void ram_rows(FILE *f, const HandProgram *prog, const uint16_t *mem, int pc, const char *written)
+static void ram_rows(const HandProgram *prog, const uint16_t *mem, int pc, const char *written)
 {
     int addr;
 
     for (addr = 0; addr < prog->word_count; addr++) {
-        char ascii[3], content[64];
         const char *start = "", *close = "";
+        char ascii[3];
+        Text content;
 
         word_ascii(mem[addr], ascii);
-        word_content(prog, addr, mem[addr], content, sizeof content);
+        text_clear(&content);
+        text_content(&content, prog, addr, mem[addr]);
         if (written && written[addr]) {
-            fprintf(f, "\\rowcolor{wrt}");
+            printf("\\rowcolor{wrt}");
             start = "\\textcolor{white}{\\textbf{";
             close = "}}";
         } else if (addr == pc) {
-            fprintf(f, "\\rowcolor{pcc}");
+            printf("\\rowcolor{pcc}");
         } else if (addr >= prog->code_count) {
-            fprintf(f, "\\rowcolor{datac}");
+            printf("\\rowcolor{datac}");
         }
-        fprintf(f, "%s%02X%s & %s%s%s & %s%04X%s & %s%s%s & %s%s%s\\\\\n",
-                start, addr, close, start, bits_of(mem[addr], 16), close, start, mem[addr], close,
-                start, tex(ascii), close, start, tex(content), close);
+        printf("%s%02X%s & %s", start, addr, close, start);
+        print_bits(mem[addr], 16);
+        printf("%s & %s%04X%s & %s", close, start, mem[addr], close, start);
+        print_tex(ascii);
+        printf("%s & %s", close, start);
+        print_tex(content.s);
+        printf("%s\\\\\n", close);
     }
 }
 
-static void ram_table(const HandProgram *prog, const char *key, const uint16_t *mem)
+static void ram_table(const HandProgram *prog)
 {
-    char name[64];
-    FILE *f;
+    static CPU cpu;
 
-    snprintf(name, sizeof name, "%s_ram.tex", key);
-    f = open_generated(name);
-    ram_rows(f, prog, mem, 0, NULL);
-    fclose(f);
+    cpu_init(&cpu);
+    put_in_ram(&cpu.memory, prog);
+    ram_rows(prog, cpu.memory.words, 0, 0);
 }
 
-/* A value's ASCII in square brackets, escaped for LaTeX, like "[.P]". */
-static const char *ascii_of(unsigned value, int bits)
+/* One general purpose register: name, binary, decimal, [ASCII]. Red if it just changed. */
+static void print_gpr(const StepRecord *rec, int r)
 {
-    char raw[3], *out = scratch();
-    value_ascii(value, bits, raw);
-    snprintf(out, 1024, "[%s]", tex(raw));
-    return out;
+    if (rec->reg_written[r])
+        printf("\\textcolor{wrt}{\\textbf{");
+    printf("%s ", REG_NAMES[r]);
+    print_bits(rec->regs[r], 16);
+    printf(" %u ", rec->regs[r]);
+    print_ascii(rec->regs[r], 16);
+    if (rec->reg_written[r])
+        printf("}}");
 }
 
 /* One box of the trace: the clock ticks, the CPU and the RAM after one instruction. */
-static void step_box(FILE *f, const HandProgram *prog, const StepRecord *rec)
+static void step_box(const HandProgram *prog, const StepRecord *rec)
 {
-    char bits[32];
+    Text fields;
     int i;
 
-    fprintf(f, "\\begin{tcolorbox}[stepbox, title={Instruction %d \\hfill ticks %lu to %lu \\quad %s}]\n",
-            rec->step, rec->clock[0], rec->clock[2], tex(rec->text));
+    printf("\\begin{tcolorbox}[stepbox, title={Instruction %d \\hfill ticks %lu to %lu \\quad ",
+           rec->step, rec->clock[0], rec->clock[2]);
+    print_tex(rec->text.s);
+    printf("}]\n");
 
     /* the three clock ticks */
-    fprintf(f, "\\textcolor{dim}{tick %lu} \\textbf{F} MAR%s%02X, MDR%sRAM[%02X]=%04X, IR%sMDR, PC%s%02X\\\\\n",
-            rec->clock[0], L, rec->pc, L, rec->pc, rec->ir, L, L, (rec->pc + 1) & 0xFF);
-    fprintf(f, "\\textcolor{dim}{tick %lu} \\textbf{D} %s = %s\\\\\n", rec->clock[1],
-            binary_fields((uint16_t)rec->ir, bits, sizeof bits), tex(rec->text));
-    fprintf(f, "\\textcolor{dim}{tick %lu} \\textbf{E} %s", rec->clock[2], arrows(rec->effect));
+    printf("\\textcolor{dim}{tick %lu} \\textbf{F} MAR" LARROW "%02X, MDR" LARROW "RAM[%02X]=%04X, IR"
+           LARROW "MDR, PC" LARROW "%02X\\\\\n", rec->clock[0], rec->pc, rec->pc, rec->ir, (rec->pc + 1) & 0xFF);
+    text_clear(&fields);
+    text_fields(&fields, (uint16_t)rec->ir);
+    printf("\\textcolor{dim}{tick %lu} \\textbf{D} %s = ", rec->clock[1], fields.s);
+    print_tex(rec->text.s);
+    printf("\\\\\n\\textcolor{dim}{tick %lu} \\textbf{E} ", rec->clock[2]);
+    print_arrows(rec->effect.s);
     if (rec->has_output)
-        fprintf(f, " \\hfill \\colorbox{outc}{\\textbf{OUTPUT: %u}}", rec->output);
-    fprintf(f, "\\\\[2pt]\n");
+        printf(" \\hfill \\colorbox{outc}{\\textbf{OUTPUT: %u}}", rec->output);
+    printf("\\\\[2pt]\n");
 
     /* special purpose registers */
-    fprintf(f, "\\textcolor{dim}{special purpose registers (binary [ASCII])}\\\\\n");
-    fprintf(f, "PC~~%s %s \\hfill IR~~%s %s\\\\\n", bits_of((unsigned)rec->next_pc, 8),
-            ascii_of((unsigned)rec->next_pc, 8), bits_of(rec->ir, 16), ascii_of(rec->ir, 16));
-    fprintf(f, "MAR %s %s \\hfill MDR %s %s\\\\\n", bits_of(rec->mar, 8), ascii_of(rec->mar, 8),
-            bits_of(rec->mdr, 16), ascii_of(rec->mdr, 16));
-    fprintf(f, "FLAGS Z=%d N=%d C=%d V=%d\\\\[2pt]\n", rec->flags.z, rec->flags.n, rec->flags.c, rec->flags.v);
+    printf("\\textcolor{dim}{special purpose registers (binary [ASCII])}\\\\\n");
+    printf("PC~~");
+    print_bits((unsigned)rec->next_pc, 8);
+    putchar(' ');
+    print_ascii((unsigned)rec->next_pc, 8);
+    printf(" \\hfill IR~~");
+    print_bits(rec->ir, 16);
+    putchar(' ');
+    print_ascii(rec->ir, 16);
+    printf("\\\\\nMAR ");
+    print_bits(rec->mar, 8);
+    putchar(' ');
+    print_ascii(rec->mar, 8);
+    printf(" \\hfill MDR ");
+    print_bits(rec->mdr, 16);
+    putchar(' ');
+    print_ascii(rec->mdr, 16);
+    printf("\\\\\nFLAGS Z=%d N=%d C=%d V=%d\\\\[2pt]\n", rec->flags.z, rec->flags.n, rec->flags.c, rec->flags.v);
 
     /* general purpose registers, changed ones in red */
-    fprintf(f, "\\textcolor{dim}{general purpose registers (binary, decimal [ASCII])}\\\\\n");
+    printf("\\textcolor{dim}{general purpose registers (binary, decimal [ASCII])}\\\\\n");
     for (i = 0; i < 4; i++) {
-        int j;
-        for (j = 0; j < 2; j++) {
-            int r = i + 4 * j;
-            const char *text = scratch();
-            snprintf((char *)text, 1024, "%s %s %u %s", REG_NAMES[r], bits_of(rec->regs[r], 16), rec->regs[r],
-                     ascii_of(rec->regs[r], 16));
-            if (j)
-                fprintf(f, " \\hfill ");
-            if (rec->reg_written[r])
-                fprintf(f, "\\textcolor{wrt}{\\textbf{%s}}", text);
-            else
-                fprintf(f, "%s", text);
-        }
-        fprintf(f, "\\\\\n");
+        print_gpr(rec, i);
+        printf(" \\hfill ");
+        print_gpr(rec, i + 4);
+        printf("\\\\\n");
     }
 
-    /* ALU */
+    /* the ALU */
     if (rec->alu.used) {
-        const char *sign = strcmp(rec->alu.op, "ADD") == 0 ? "+" :
-                           strcmp(rec->alu.op, "SUB") == 0 ? "$-$" :
-                           strcmp(rec->alu.op, "MUL") == 0 ? "$\\times$" : rec->alu.op;
-        fprintf(f, "\\textcolor{dim}{ALU} %s: %d %s %d = %u %s \\hfill %s\\\\[2pt]\n", rec->alu.op,
-                to_signed16((int)rec->alu.a), sign, to_signed16((int)rec->alu.b), rec->alu.result,
-                ascii_of(rec->alu.result, 16), bits_of(rec->alu.result, 16));
+        const char *sign = text_equal(rec->alu.op, "ADD") ? "+" :
+                           text_equal(rec->alu.op, "SUB") ? "$-$" :
+                           text_equal(rec->alu.op, "MUL") ? "$\\times$" : rec->alu.op;
+        printf("\\textcolor{dim}{ALU} %s: %d %s %d = %u ", rec->alu.op, to_signed16((int)rec->alu.a), sign,
+               to_signed16((int)rec->alu.b), rec->alu.result);
+        print_ascii(rec->alu.result, 16);
+        printf(" \\hfill ");
+        print_bits(rec->alu.result, 16);
+        printf("\\\\[2pt]\n");
     } else {
-        fprintf(f, "\\textcolor{dim}{ALU not used}\\\\[2pt]\n");
+        printf("\\textcolor{dim}{ALU not used}\\\\[2pt]\n");
     }
 
-    /* RAM */
-    fprintf(f, "{\\setlength{\\tabcolsep}{2pt}\\begin{tabular}{@{}lllll@{}}\n");
-    fprintf(f, "\\textcolor{dim}{addr} & \\textcolor{dim}{binary} & \\textcolor{dim}{hex} & "
-               "\\textcolor{dim}{ascii} & \\textcolor{dim}{content}\\\\\n");
-    ram_rows(f, prog, rec->mem, rec->halted ? -1 : rec->next_pc, rec->mem_written);
-    fprintf(f, "\\end{tabular}}\n\\end{tcolorbox}");
+    /* the RAM */
+    printf("{\\setlength{\\tabcolsep}{2pt}\\begin{tabular}{@{}lllll@{}}\n");
+    printf("\\textcolor{dim}{addr} & \\textcolor{dim}{binary} & \\textcolor{dim}{hex} & "
+           "\\textcolor{dim}{ascii} & \\textcolor{dim}{content}\\\\\n");
+    ram_rows(prog, rec->mem, rec->halted ? -1 : rec->next_pc, rec->mem_written);
+    printf("\\end{tabular}}\n\\end{tcolorbox}");
 }
 
-static void run_and_trace(const HandProgram *prog, const char *key, FILE *results)
+/* All the boxes of one program, two side by side. */
+static void trace(const HandProgram *prog)
 {
     static CPU cpu;
-    StepRecord rec;
-    char name[64], err[256];
-    FILE *f;
+    static StepRecord rec;
     int i = 0;
 
     cpu_init(&cpu);
     put_in_ram(&cpu.memory, prog);
-    ram_table(prog, key, cpu.memory.words);
-
-    snprintf(name, sizeof name, "%s_trace.tex", key);
-    f = open_generated(name);
-    while (!cpu.halted) {
-        if (cpu_step(&cpu, &prog->names, &rec, err, sizeof err) != 0)
-            die("program failed:", err);
-        fprintf(f, i % 2 == 0 ? "\\noindent" : "\\hfill");
-        step_box(f, prog, &rec);
+    while (!cpu.halted && cpu_step(&cpu, &prog->names, &rec) == CPU_OK) {
+        printf(i % 2 == 0 ? "\\noindent" : "\\hfill");
+        step_box(prog, &rec);
         if (i % 2 == 1)
-            fprintf(f, "\\par\\vspace{3pt}\n");
+            printf("\\par\\vspace{3pt}\n");
         i++;
     }
     if (i % 2 == 1)
-        fprintf(f, "\\par\\vspace{3pt}\n");
-    fclose(f);
-
-    fprintf(results, "\\newcommand{\\%sSteps}{%d}\\newcommand{\\%sTicks}{%lu}\\newcommand{\\%sOut}{%u}"
-            "\\newcommand{\\%sWords}{%d}\n", key, cpu.steps, key, cpu.clock.cycle, key,
-            cpu.out_port.count ? cpu.out_port.values[0] : 0, key, prog->word_count);
+        printf("\\par\\vspace{3pt}\n");
 }
 
-int main(void)
+/* \addSteps, \addTicks, \addOut, \addWords and the same for mul. */
+static void results(void)
 {
-    FILE *results;
+    static const char *const keys[2] = { "add", "mul" };
+    static CPU cpu;
+    int p;
 
-    isa_tables();
-    format_figure();
-    cpu_struct();
+    for (p = 0; p < 2; p++) {
+        const HandProgram *prog = &PROGRAMS[p];
+        cpu_init(&cpu);
+        put_in_ram(&cpu.memory, prog);
+        cpu_run(&cpu, &prog->names);
+        printf("\\newcommand{\\%sSteps}{%d}\\newcommand{\\%sTicks}{%lu}\\newcommand{\\%sOut}{%u}"
+               "\\newcommand{\\%sWords}{%d}\n", keys[p], cpu.steps, keys[p], cpu.clock.cycle, keys[p],
+               cpu.out_port.count ? cpu.out_port.values[0] : 0, keys[p], prog->word_count);
+    }
+}
 
-    results = open_generated("results.tex");
+int main(int argc, char **argv)
+{
+    const char *part = argc > 1 ? argv[1] : "";
+    const HandProgram *prog = 0;
 
-    c_listing(find_program("add"), "add");
-    translation_table(find_program("add"), "add");
-    run_and_trace(find_program("add"), "add", results);
+    if (text_starts(part, "add_"))
+        prog = find_program("add");
+    else if (text_starts(part, "mul_"))
+        prog = find_program("multiply");
 
-    c_listing(find_program("multiply"), "mul");
-    translation_table(find_program("multiply"), "mul");
-    run_and_trace(find_program("multiply"), "mul", results);
-
-    fclose(results);
-    printf("wrote the report tables into report/generated/\n");
+    if (text_equal(part, "isa_table"))
+        isa_table();
+    else if (text_equal(part, "cond_table"))
+        cond_table();
+    else if (text_equal(part, "formats"))
+        formats();
+    else if (text_equal(part, "results"))
+        results();
+    else if (prog && text_equal(part + 4, "translate"))
+        translation_table(prog);
+    else if (prog && text_equal(part + 4, "ram"))
+        ram_table(prog);
+    else if (prog && text_equal(part + 4, "trace"))
+        trace(prog);
+    else {
+        printf("usage: gen_report PART\n"
+               "parts: isa_table cond_table formats results\n"
+               "       add_translate add_ram add_trace mul_translate mul_ram mul_trace\n");
+        return 1;
+    }
     return 0;
 }
