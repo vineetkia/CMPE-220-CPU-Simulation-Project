@@ -13,12 +13,12 @@
 typedef struct {
     int step;                   /* 1 for the first instruction, 2 for the next ... */
     unsigned long clock[3];     /* the clock tick of the fetch, decode and execute */
-    char fetch[96];             /* what the fetch did */
-    char decode[96];            /* what the decode found */
-    char effect[96];            /* what the execute did, like "R1 <- 1 x 3 = 3" */
+    Text fetch;                 /* what the fetch did */
+    Text decode;                /* what the decode found */
+    Text effect;                /* what the execute did, like "R3 <- 5 + 7 = 12" */
     int pc;                     /* address the instruction came from */
     unsigned ir;
-    char text[MAX_NAME + 32];   /* the instruction as text, like "ADD R3, R1, R2" */
+    Text text;                  /* the instruction as text, like "ADD R3, R1, R2" */
     uint16_t regs[NUM_REGS];
     Flags flags;
     int next_pc;
@@ -53,14 +53,18 @@ typedef struct {
     int steps;
 } CPU;
 
+/* What cpu_step() and cpu_run() return */
+#define CPU_OK              0
+#define CPU_HALTED          1   /* the CPU already ran HALT */
+#define CPU_TOO_MANY_STEPS  2   /* stopped after MAX_STEPS, maybe an endless loop */
+
 /* Power on: all registers 0, RAM empty, clock at 0. */
 void cpu_init(CPU *cpu);
 
-/* Run one instruction (fetch, decode, execute = 3 clock ticks). Returns 0 if it
- * worked. On a problem it returns -1 and writes the reason into err. */
-int cpu_step(CPU *cpu, const SymbolTable *symbols, StepRecord *rec, char *err, size_t err_size);
+/* Run one instruction (fetch, decode, execute = 3 clock ticks). */
+int cpu_step(CPU *cpu, const SymbolTable *symbols, StepRecord *rec);
 
 /* Run until HALT without keeping the records. */
-int cpu_run(CPU *cpu, const SymbolTable *symbols, char *err, size_t err_size);
+int cpu_run(CPU *cpu, const SymbolTable *symbols);
 
 #endif

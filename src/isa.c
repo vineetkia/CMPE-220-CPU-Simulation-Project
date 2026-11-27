@@ -7,9 +7,6 @@
  * Our programs are translated into binary by hand (see programs.c), so there
  * is no assembler: this file only goes from binary to fields, never back.
  */
-#include <stdio.h>
-#include <string.h>
-
 #include "isa.h"
 
 const char *const REG_NAMES[NUM_REGS] = { "R0", "R1", "R2", "R3", "R4", "R5", "R6", "SP" };
@@ -36,14 +33,14 @@ static const char *const OP_NAMES[16] = {
 };
 
 /* Instruction formats: each one is a list of fields, starting from bit 15. */
-static const Field F_R[]  = { {"op", 4}, {"rd", 3}, {"rs", 3}, {"rt", 3}, {"000", 3}, {NULL, 0} };
-static const Field F_I[]  = { {"op", 4}, {"rd", 3}, {"rs", 3}, {"imm6", 6}, {NULL, 0} };
-static const Field F_L[]  = { {"op", 4}, {"rd", 3}, {"imm9", 9}, {NULL, 0} };
-static const Field F_M[]  = { {"op", 4}, {"r", 3}, {"m=0", 1}, {"addr8", 8}, {NULL, 0} };
-static const Field F_MX[] = { {"op", 4}, {"r", 3}, {"m=1", 1}, {"rb", 3}, {"imm5", 5}, {NULL, 0} };
-static const Field F_B[]  = { {"op", 4}, {"cond", 4}, {"addr8", 8}, {NULL, 0} };
-static const Field F_S[]  = { {"op", 4}, {"r", 3}, {"s", 1}, {"00000000", 8}, {NULL, 0} };
-static const Field F_N[]  = { {"op", 4}, {"000000000000", 12}, {NULL, 0} };
+static const Field F_R[]  = { {"op", 4}, {"rd", 3}, {"rs", 3}, {"rt", 3}, {"000", 3}, {0, 0} };
+static const Field F_I[]  = { {"op", 4}, {"rd", 3}, {"rs", 3}, {"imm6", 6}, {0, 0} };
+static const Field F_L[]  = { {"op", 4}, {"rd", 3}, {"imm9", 9}, {0, 0} };
+static const Field F_M[]  = { {"op", 4}, {"r", 3}, {"m=0", 1}, {"addr8", 8}, {0, 0} };
+static const Field F_MX[] = { {"op", 4}, {"r", 3}, {"m=1", 1}, {"rb", 3}, {"imm5", 5}, {0, 0} };
+static const Field F_B[]  = { {"op", 4}, {"cond", 4}, {"addr8", 8}, {0, 0} };
+static const Field F_S[]  = { {"op", 4}, {"r", 3}, {"s", 1}, {"00000000", 8}, {0, 0} };
+static const Field F_N[]  = { {"op", 4}, {"000000000000", 12}, {0, 0} };
 
 const char *const FORMAT_NAMES[FMT_COUNT] = { "R", "I", "L", "M", "MX", "B", "S", "N" };
 const Field *const FORMATS[FMT_COUNT] = { F_R, F_I, F_L, F_M, F_MX, F_B, F_S, F_N };
@@ -128,123 +125,106 @@ const char *cond_name(int cond)
     return (cond >= 0 && cond < NUM_CONDS) ? COND_NAMES[cond] : "?";
 }
 
-const char *decoded_mnemonic(const Decoded *d, char *buf, size_t size)
+/* The instruction name, like "ADD" or "BNE". */
+const char *mnemonic_of(const Decoded *d)
 {
-    if (d->op == OP_BR) {
-        if (d->cond < NUM_CONDS)
-            snprintf(buf, size, "%s", COND_NAMES[d->cond]);
-        else
-            snprintf(buf, size, "B?%d", d->cond);
-    } else if (d->op == OP_STK) {
-        snprintf(buf, size, "%s", d->mode ? "POP" : "PUSH");
-    } else {
-        snprintf(buf, size, "%s", OP_NAMES[d->op]);
-    }
-    return buf;
+    if (d->op == OP_BR)
+        return d->cond < NUM_CONDS ? COND_NAMES[d->cond] : "B?";
+    if (d->op == OP_STK)
+        return d->mode ? "POP" : "PUSH";
+    return OP_NAMES[d->op];
 }
 
-/* Show an address using its label if it has one, else as hex. */
-const char *addr_text(int addr, const SymbolTable *symbols, char *buf, size_t size)
+/* An address by its name if it has one (like "a"), else in hex (like "0x06"). */
+void text_address(Text *t, int addr, const SymbolTable *symbols)
 {
+    int i;
+
     if (symbols) {
-        int i;
         for (i = 0; i < symbols->count; i++) {
             if (symbols->items[i].value == addr) {
-                snprintf(buf, size, "%s", symbols->items[i].name);
-                return buf;
+                text_add(t, symbols->items[i].name);
+                return;
             }
         }
     }
-    snprintf(buf, size, "0x%02X", addr);
-    return buf;
+    text_add(t, "0x");
+    text_hex(t, (unsigned)addr, 2);
+}
+
+/* "R1, " style pieces */
+static void reg(Text *t, int r, int comma)
+{
+    text_add(t, REG_NAMES[r]);
+    if (comma)
+        text_add(t, ", ");
 }
 
 /* Turn a 16-bit word back into assembly text, like "MUL R1, R1, R2". */
-const char *disassemble(uint16_t word, const SymbolTable *symbols, char *buf, size_t size)
+void text_instruction(Text *t, uint16_t word, const SymbolTable *symbols)
 {
     Decoded d = decode(word);
-    char m[16], where[MAX_NAME + 8], offset[16] = "";
 
-    decoded_mnemonic(&d, m, sizeof m);
+    text_add(t, mnemonic_of(&d));
     switch (decoded_format(&d)) {
     case FMT_R:
-        if (d.op == OP_CMP)
-            snprintf(buf, size, "CMP %s, %s", REG_NAMES[d.rs], REG_NAMES[d.rt]);
-        else
-            snprintf(buf, size, "%s %s, %s, %s", m, REG_NAMES[d.rd], REG_NAMES[d.rs], REG_NAMES[d.rt]);
+        text_char(t, ' ');
+        if (d.op != OP_CMP)
+            reg(t, d.rd, 1);
+        reg(t, d.rs, 1);
+        reg(t, d.rt, 0);
         break;
     case FMT_I:
-        snprintf(buf, size, "ADDI %s, %s, %d", REG_NAMES[d.rd], REG_NAMES[d.rs], d.imm6);
+        text_char(t, ' ');
+        reg(t, d.rd, 1);
+        reg(t, d.rs, 1);
+        text_int(t, d.imm6);
         break;
     case FMT_L:
-        snprintf(buf, size, "LI %s, %d", REG_NAMES[d.rd], d.imm9);
+        text_char(t, ' ');
+        reg(t, d.rd, 1);
+        text_int(t, d.imm9);
         break;
     case FMT_M:
-        addr_text(d.addr8, symbols, where, sizeof where);
-        snprintf(buf, size, "%s %s, %s", m, REG_NAMES[d.rd], where);
+        text_char(t, ' ');
+        reg(t, d.rd, 1);
+        text_address(t, d.addr8, symbols);
         break;
     case FMT_MX:
+        text_char(t, ' ');
+        reg(t, d.rd, 1);
+        text_char(t, '[');
+        reg(t, d.rb, 0);
+        if (d.imm5 > 0)
+            text_char(t, '+');
         if (d.imm5 != 0)
-            snprintf(offset, sizeof offset, "%+d", d.imm5);
-        snprintf(buf, size, "%s %s, [%s%s]", m, REG_NAMES[d.rd], REG_NAMES[d.rb], offset);
+            text_int(t, d.imm5);
+        text_char(t, ']');
         break;
     case FMT_B:
-        addr_text(d.addr8, symbols, where, sizeof where);
-        snprintf(buf, size, "%s %s", m, where);
+        text_char(t, ' ');
+        text_address(t, d.addr8, symbols);
         break;
     case FMT_S:
-        snprintf(buf, size, "%s %s", m, REG_NAMES[d.rd]);
+        text_char(t, ' ');
+        reg(t, d.rd, 0);
         break;
-    default:
-        snprintf(buf, size, "%s", m);   /* HALT or RET */
+    default:            /* HALT or RET have no operands */
         break;
     }
-    return buf;
-}
-
-/* The word in binary, all 16 bits together. */
-const char *binary_plain(uint16_t word, char *buf, size_t size)
-{
-    int bit;
-    if (size < 17)
-        return "";
-    for (bit = 15; bit >= 0; bit--)
-        buf[15 - bit] = ((word >> bit) & 1) ? '1' : '0';
-    buf[16] = '\0';
-    return buf;
 }
 
 /* The word in binary with a space between fields, like "0011 001 001 010 000". */
-const char *binary_fields(uint16_t word, char *buf, size_t size)
+void text_fields(Text *t, uint16_t word)
 {
     Decoded d = decode(word);
     const Field *field = FORMATS[decoded_format(&d)];
-    char bits[17];
-    size_t out = 0;
-    int pos = 0;
+    int pos = 16;
 
-    if (size < 24)
-        return "";
-    binary_plain(word, bits, sizeof bits);
     for (; field->name; field++) {
-        if (pos > 0)
-            buf[out++] = ' ';
-        memcpy(buf + out, bits + pos, (size_t)field->width);
-        out += (size_t)field->width;
-        pos += field->width;
+        if (pos < 16)
+            text_char(t, ' ');
+        pos -= field->width;
+        text_bin(t, (unsigned)(word >> pos), field->width);
     }
-    buf[out] = '\0';
-    return buf;
-}
-
-/* The 4-bit opcode in binary, like "0011". */
-const char *opcode_bits(int opcode, char *buf, size_t size)
-{
-    int i;
-    if (size < 5)
-        return "";
-    for (i = 0; i < 4; i++)
-        buf[i] = ((opcode >> (3 - i)) & 1) ? '1' : '0';
-    buf[4] = '\0';
-    return buf;
 }

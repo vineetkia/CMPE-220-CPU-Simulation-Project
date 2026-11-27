@@ -2,7 +2,6 @@
  * components.c
  * The code for each hardware part. See components.h for the list of parts.
  */
-#include <stdio.h>
 
 #include "components.h"
 

@@ -11,8 +11,9 @@
 #ifndef ISA_H
 #define ISA_H
 
-#include <stddef.h>
 #include <stdint.h>
+
+#include "text.h"
 
 #define MEM_SIZE  256
 #define WORD_MASK 0xFFFF
@@ -87,14 +88,12 @@ int to_signed16(int value);
 /* Splitting an instruction word into its fields */
 Decoded decode(uint16_t word);
 Format decoded_format(const Decoded *d);
-const char *decoded_mnemonic(const Decoded *d, char *buf, size_t size);
-const char *cond_name(int cond);    /* "JMP", "BEQ", ... or "?" */
+const char *mnemonic_of(const Decoded *d);   /* "ADD", "BNE", ... */
+const char *cond_name(int cond);              /* "JMP", "BEQ", ... or "?" */
 
 /* Text helpers. symbols can be NULL. */
-const char *addr_text(int addr, const SymbolTable *symbols, char *buf, size_t size);
-const char *disassemble(uint16_t word, const SymbolTable *symbols, char *buf, size_t size);
-const char *binary_fields(uint16_t word, char *buf, size_t size);   /* "0011 001 001 010 000" */
-const char *binary_plain(uint16_t word, char *buf, size_t size);    /* "0011001001010000" */
-const char *opcode_bits(int opcode, char *buf, size_t size);       /* "0011" */
+void text_address(Text *t, int addr, const SymbolTable *symbols);      /* "a" or "0x06" */
+void text_instruction(Text *t, uint16_t word, const SymbolTable *symbols); /* "LD R1, a" */
+void text_fields(Text *t, uint16_t word);     /* "0011 001 001 010 000" */
 
 #endif

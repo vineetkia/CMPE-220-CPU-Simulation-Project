@@ -11,3 +11,6 @@ report/*.out
 .DS_Store
 .vscode/
 .idea/
+
+# the submission zip (run "make zip" to make it)
+CMPE220_SPARTAN16.zip
