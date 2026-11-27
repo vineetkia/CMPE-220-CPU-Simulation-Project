@@ -18,6 +18,7 @@ typedef struct {
     const char *name;           /* short name used on the command line, like "add" */
     const char *title;          /* like "Add two numbers" */
     const char *c_file;         /* the C program we started from */
+    const char *const *c_source;    /* its lines (a copy, ends with a null pointer) */
     const ProgramWord *words;   /* word i goes into RAM address i */
     int word_count;
     int code_count;             /* words 0 .. code_count-1 are instructions, the rest is data */

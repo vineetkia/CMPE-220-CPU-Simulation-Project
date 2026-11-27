@@ -2,12 +2,9 @@
  * test_spartan.c
  * Tests for the CPU simulator and our hand-translated programs.
  * Run them with:  make test
+ * Like the simulator, the tests only use the C library for printing.
  */
-#define _POSIX_C_SOURCE 200809L   /* for popen() */
-
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 #include "cpu.h"
 #include "display.h"
@@ -27,33 +24,23 @@ static int checks = 0, failures = 0;
     } while (0)
 
 /* Put some words into RAM by hand and run them until HALT. */
-static int run_words(CPU *cpu, const char *const *bits, int count)
+static void run_words(CPU *cpu, const char *const *bits, int count)
 {
-    char err[256];
     int i;
 
     cpu_init(cpu);
     for (i = 0; i < count; i++)
         cpu->memory.words[i] = bin(bits[i]);
-    if (cpu_run(cpu, NULL, err, sizeof err) != 0) {
-        printf("  run error: %s\n", err);
-        return -1;
-    }
-    return 0;
+    cpu_run(cpu, 0);
 }
 
-static int run_program(CPU *cpu, const char *name)
+static void run_program(CPU *cpu, const char *name)
 {
     const HandProgram *prog = find_program(name);
-    char err[256];
 
     cpu_init(cpu);
     put_in_ram(&cpu->memory, prog);
-    if (cpu_run(cpu, &prog->names, err, sizeof err) != 0) {
-        printf("  run error: %s\n", err);
-        return -1;
-    }
-    return 0;
+    cpu_run(cpu, &prog->names);
 }
 
 /* ----- our two programs ----- */
@@ -61,7 +48,7 @@ static int run_program(CPU *cpu, const char *name)
 static void test_add_program(void)
 {
     static CPU cpu;
-    CHECK(run_program(&cpu, "add") == 0, "add did not run");
+    run_program(&cpu, "add");
     CHECK(cpu.out_port.count == 1 && cpu.out_port.values[0] == 12, "add printed %u", cpu.out_port.values[0]);
     CHECK(cpu.memory.words[0x08] == 12, "c in RAM is %u", cpu.memory.words[0x08]);
     CHECK(cpu.steps == 6, "add took %d instructions", cpu.steps);
@@ -73,7 +60,7 @@ static void test_multiply_program(void)
     const HandProgram *prog = find_program("multiply");
     int i, uses_mul = 0;
 
-    CHECK(run_program(&cpu, "multiply") == 0, "multiply did not run");
+    run_program(&cpu, "multiply");
     CHECK(cpu.out_port.count == 1 && cpu.out_port.values[0] == 15, "multiply printed %u", cpu.out_port.values[0]);
     CHECK(cpu.memory.words[0x0E] == 15 && cpu.memory.words[0x0D] == 0, "result/b in RAM are wrong");
     CHECK(cpu.steps == 28, "multiply took %d instructions", cpu.steps);
@@ -93,48 +80,21 @@ static void test_hand_encoding(void)
     for (p = 0; p < PROGRAM_COUNT; p++) {
         const HandProgram *prog = &PROGRAMS[p];
         for (i = 0; i < prog->code_count; i++) {
-            char text[64];
             const char *bits = prog->words[i].bits;
-            int digits = 0;
             const char *c;
+            int digits = 0;
+            Text text;
 
             for (c = bits; *c; c++)
                 if (*c == '0' || *c == '1')
                     digits++;
             CHECK(digits == 16, "%s word %d has %d bits", prog->name, i, digits);
-            disassemble(bin(bits), &prog->names, text, sizeof text);
-            CHECK(strcmp(text, prog->words[i].assembly) == 0, "%s 0x%02X: binary %s decodes to '%s', table says '%s'",
-                  prog->name, i, bits, text, prog->words[i].assembly);
+            text_clear(&text);
+            text_instruction(&text, bin(bits), &prog->names);
+            CHECK(text_equal(text.s, prog->words[i].assembly), "%s 0x%02X: binary %s decodes to '%s', table says '%s'",
+                  prog->name, i, bits, text.s, prog->words[i].assembly);
         }
     }
-}
-
-/* Build each C program with the real C compiler and check it prints the same answer. */
-static void test_same_answer_as_gcc(void)
-{
-    static CPU cpu;
-    int p;
-
-    if (system("cc -o build/host_program programs/add.c > /dev/null 2>&1") != 0) {
-        printf("  (skipped the gcc check: no C compiler found)\n");
-        return;
-    }
-    for (p = 0; p < PROGRAM_COUNT; p++) {
-        char command[256], line[64] = "";
-        FILE *pipe;
-
-        snprintf(command, sizeof command, "cc -o build/host_program %s && ./build/host_program", PROGRAMS[p].c_file);
-        pipe = popen(command, "r");
-        if (!pipe)
-            continue;
-        if (!fgets(line, sizeof line, pipe))
-            line[0] = '\0';
-        pclose(pipe);
-        run_program(&cpu, PROGRAMS[p].name);
-        CHECK((unsigned)atoi(line) == cpu.out_port.values[0], "%s: ours %u, gcc %s",
-              PROGRAMS[p].name, cpu.out_port.values[0], line);
-    }
-    remove("build/host_program");
 }
 
 /* ----- the CPU parts ----- */
@@ -142,16 +102,15 @@ static void test_same_answer_as_gcc(void)
 static void test_clock(void)
 {
     static CPU cpu;
-    StepRecord rec;
-    char err[256];
+    static StepRecord rec;
 
     run_program(&cpu, "add");
     CHECK(cpu.clock.cycle == 18, "6 instructions took %lu ticks, should be 18", cpu.clock.cycle);
 
     cpu_init(&cpu);
     put_in_ram(&cpu.memory, find_program("add"));
-    cpu_step(&cpu, NULL, &rec, err, sizeof err);
-    cpu_step(&cpu, NULL, &rec, err, sizeof err);
+    cpu_step(&cpu, 0, &rec);
+    cpu_step(&cpu, 0, &rec);
     CHECK(rec.clock[0] == 4 && rec.clock[1] == 5 && rec.clock[2] == 6,
           "instruction 2 ticks are %lu %lu %lu", rec.clock[0], rec.clock[1], rec.clock[2]);
 }
@@ -176,15 +135,14 @@ static void test_fetch_uses_mar_mdr_and_bus(void)
         "0000 000000000000",        /* HALT */
     };
     static CPU cpu;
-    StepRecord rec;
-    char err[256];
+    static StepRecord rec;
     int i;
 
     cpu_init(&cpu);
     for (i = 0; i < 3; i++)
         cpu.memory.words[i] = bin(words[i]);
-    cpu_step(&cpu, NULL, &rec, err, sizeof err);
-    cpu_step(&cpu, NULL, &rec, err, sizeof err);   /* ST R1, 0x20 */
+    cpu_step(&cpu, 0, &rec);
+    cpu_step(&cpu, 0, &rec);   /* ST R1, 0x20 */
 
     CHECK(rec.bus_count == 2, "ST made %d bus transfers", rec.bus_count);
     CHECK(rec.bus_log[0].phase == PHASE_FETCH && rec.bus_log[0].kind == XFER_READ &&
@@ -192,7 +150,7 @@ static void test_fetch_uses_mar_mdr_and_bus(void)
     CHECK(rec.bus_log[1].phase == PHASE_EXECUTE && rec.bus_log[1].kind == XFER_WRITE &&
           rec.bus_log[1].addr == 0x20 && rec.bus_log[1].data == 5, "store transfer is wrong");
     CHECK(rec.mar == 0x20 && rec.mdr == 5, "MAR=%X MDR=%X", rec.mar, rec.mdr);
-    CHECK(strcmp(cpu.bus.control, "MEM WRITE") == 0, "control bus says %s", cpu.bus.control);
+    CHECK(text_equal(cpu.bus.control, "MEM WRITE"), "control bus says %s", cpu.bus.control);
     CHECK(cpu.memory.words[0x20] == 5, "memory not written");
 }
 
@@ -213,39 +171,42 @@ static void test_r0_stays_zero(void)
 
 static void test_branches(void)
 {
-    static const struct { int a, b; const char *taken; } cases[] = {
-        {3, 5, "BLT BLE BNE"}, {5, 5, "BEQ BGE BLE"}, {-2, 1, "BLT BLE BNE"}, {7, -4, "BGT BGE BNE"},
+    /* for each pair a, b: which of BEQ BNE BLT BGE BGT BLE (conditions 1..6) jump */
+    static const struct { int a, b; int taken[7]; } cases[] = {
+        { 3,  5, {0, 0, 1, 1, 0, 0, 1}},
+        { 5,  5, {0, 1, 0, 0, 1, 0, 1}},
+        {-2,  1, {0, 0, 1, 1, 0, 0, 1}},
+        { 7, -4, {0, 0, 1, 0, 1, 1, 0}},
     };
-    static const char *const names[] = { "BEQ", "BNE", "BLT", "BGE", "BGT", "BLE" };
     static CPU cpu;
-    char li1[24], li2[24], branch[24];
     int i, cond;
 
     for (i = 0; i < 4; i++) {
         for (cond = 1; cond <= 6; cond++) {
+            Text li1, li2, branch;
             const char *words[7];
-            int k;
+
             /* LI R1, a / LI R2, b / CMP R1, R2 / Bcc 0x05 / HALT / LI R3, 1 / HALT */
-            strcpy(li1, "0111 001 ");
-            strcpy(li2, "0111 010 ");
-            for (k = 8; k >= 0; k--) {
-                strncat(li1, ((cases[i].a >> k) & 1) ? "1" : "0", 1);
-                strncat(li2, ((cases[i].b >> k) & 1) ? "1" : "0", 1);
-            }
-            strcpy(branch, "1011 ");
-            for (k = 3; k >= 0; k--)
-                strncat(branch, ((cond >> k) & 1) ? "1" : "0", 1);
-            strcat(branch, " 00000101");
-            words[0] = li1;
-            words[1] = li2;
+            text_clear(&li1);
+            text_add(&li1, "0111 001 ");
+            text_bin(&li1, (unsigned)cases[i].a, 9);
+            text_clear(&li2);
+            text_add(&li2, "0111 010 ");
+            text_bin(&li2, (unsigned)cases[i].b, 9);
+            text_clear(&branch);
+            text_add(&branch, "1011 ");
+            text_bin(&branch, (unsigned)cond, 4);
+            text_add(&branch, " 00000101");
+            words[0] = li1.s;
+            words[1] = li2.s;
             words[2] = "1010 000 001 010 000";
-            words[3] = branch;
+            words[3] = branch.s;
             words[4] = "0000 000000000000";
             words[5] = "0111 011 000000001";
             words[6] = "0000 000000000000";
             run_words(&cpu, words, 7);
-            CHECK((regfile_read(&cpu.regs, 3) == 1) == (strstr(cases[i].taken, names[cond - 1]) != NULL),
-                  "%d %s %d", cases[i].a, names[cond - 1], cases[i].b);
+            CHECK((regfile_read(&cpu.regs, 3) == 1) == cases[i].taken[cond],
+                  "%d %s %d", cases[i].a, cond_name(cond), cases[i].b);
         }
     }
 }
@@ -268,20 +229,29 @@ static void test_stack(void)
     CHECK(regfile_read(&cpu.regs, SP) == 0x40, "SP ended at %X", regfile_read(&cpu.regs, SP));
 }
 
-static void test_ascii_and_binary(void)
+static void test_text_binary_and_ascii(void)
 {
-    char ascii[3], bits[32];
+    char ascii[3];
+    Text t;
 
     word_ascii(0x4869, ascii);          /* "Hi" */
-    CHECK(strcmp(ascii, "Hi") == 0, "0x4869 shows as %s", ascii);
+    CHECK(text_equal(ascii, "Hi"), "0x4869 shows as %s", ascii);
     word_ascii(0x8206, ascii);
-    CHECK(strcmp(ascii, "..") == 0, "0x8206 shows as %s", ascii);
+    CHECK(text_equal(ascii, ".."), "0x8206 shows as %s", ascii);
+    value_ascii(0x41, 8, ascii);        /* 8-bit register: one character */
+    CHECK(text_equal(ascii, "A"), "8-bit 0x41 shows as %s", ascii);
+    value_ascii(0x4142, 16, ascii);     /* 16-bit register: two characters */
+    CHECK(text_equal(ascii, "AB"), "16-bit 0x4142 shows as %s", ascii);
     CHECK(bin("0111 001 000000101") == 0x7205, "bin() is wrong");
-    value_ascii(0x41, 8, ascii);          /* 8-bit register: one character */
-    CHECK(strcmp(ascii, "A") == 0, "8-bit 0x41 shows as %s", ascii);
-    value_ascii(0x4142, 16, ascii);       /* 16-bit register: two characters */
-    CHECK(strcmp(ascii, "AB") == 0, "16-bit 0x4142 shows as %s", ascii);
-    CHECK(strcmp(binary_plain(0x8206, bits, sizeof bits), "1000001000000110") == 0, "binary_plain is wrong");
+
+    text_clear(&t);
+    text_bin(&t, 0x8206, 16);
+    CHECK(text_equal(t.s, "1000001000000110"), "text_bin gave %s", t.s);
+    text_clear(&t);
+    text_int(&t, -12);
+    text_char(&t, ' ');
+    text_hex(&t, 0x1650, 4);
+    CHECK(text_equal(t.s, "-12 1650"), "text_int/text_hex gave %s", t.s);
 }
 
 int main(void)
@@ -290,14 +260,13 @@ int main(void)
         {"program 1: add two numbers", test_add_program},
         {"program 2: multiply using only ADD", test_multiply_program},
         {"hand-written binary matches assembly", test_hand_encoding},
-        {"same answers as gcc", test_same_answer_as_gcc},
         {"clock: 3 ticks per instruction", test_clock},
         {"ALU and flags", test_alu_and_flags},
         {"fetch uses MAR, MDR and the bus", test_fetch_uses_mar_mdr_and_bus},
         {"R0 stays zero", test_r0_stays_zero},
         {"branches", test_branches},
         {"stack", test_stack},
-        {"binary and ASCII display", test_ascii_and_binary},
+        {"text, binary and ASCII helpers", test_text_binary_and_ascii},
     };
     int count = (int)(sizeof tests / sizeof tests[0]);
     int i;

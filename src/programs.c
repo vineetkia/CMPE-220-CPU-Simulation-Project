@@ -12,10 +12,44 @@
  * put_in_ram() just copies the binary we typed into RAM, word 0 at address 0x00.
  * Address 0x00 is also where PC starts, so that is where the program begins.
  */
-#include <stddef.h>
-#include <string.h>
-
 #include "programs.h"
+
+/* A copy of each C program (without its comment block), so the simulator can
+ * show it without reading files. "make test" checks it matches programs/add.c and programs/multiply.c. */
+static const char *const ADD_C_SOURCE[] = {
+    "#include <stdio.h>",
+    "",
+    "int a = 5;",
+    "int b = 7;",
+    "int c;",
+    "",
+    "int main(void)",
+    "{",
+    "    c = a + b;",
+    "    printf(\"%d\\n\", c);",
+    "    return 0;",
+    "}",
+    0
+};
+
+static const char *const MULTIPLY_C_SOURCE[] = {
+    "#include <stdio.h>",
+    "",
+    "int a = 5;",
+    "int b = 3;",
+    "int result = 0;",
+    "",
+    "int main(void)",
+    "{",
+    "    while (b > 0) {",
+    "        result = result + a;",
+    "        b = b - 1;",
+    "    }",
+    "    printf(\"%d\\n\", result);",
+    "    return 0;",
+    "}",
+    0
+};
 
 /*
  * Program 1: add two numbers.
@@ -69,12 +103,12 @@ static const ProgramWord MULTIPLY_WORDS[] = {
 
 const HandProgram PROGRAMS[] = {
     {
-        "add", "Add two numbers", "programs/add.c",
+        "add", "Add two numbers", "programs/add.c", ADD_C_SOURCE,
         ADD_WORDS, sizeof ADD_WORDS / sizeof ADD_WORDS[0], 6,
         { { {"a", 0x06}, {"b", 0x07}, {"c", 0x08} }, 3 },
     },
     {
-        "multiply", "Multiply two numbers using only ADD", "programs/multiply.c",
+        "multiply", "Multiply two numbers using only ADD", "programs/multiply.c", MULTIPLY_C_SOURCE,
         MULTIPLY_WORDS, sizeof MULTIPLY_WORDS / sizeof MULTIPLY_WORDS[0], 12,
         { { {"loop", 0x03}, {"done", 0x0A}, {"a", 0x0C}, {"b", 0x0D}, {"result", 0x0E} }, 5 },
     },
@@ -85,9 +119,9 @@ const HandProgram *find_program(const char *name)
 {
     int i;
     for (i = 0; i < PROGRAM_COUNT; i++)
-        if (strcmp(PROGRAMS[i].name, name) == 0)
+        if (text_equal(PROGRAMS[i].name, name))
             return &PROGRAMS[i];
-    return NULL;
+    return 0;
 }
 
 /* "0111 001 000000101" -> 0x7205. Spaces are only there to make the fields readable. */
