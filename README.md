@@ -1,10 +1,18 @@
 # SPARTAN-16: CMPE 220 CPU Simulator
 
+## Team
+
+| Member | What they worked on |
+|---|---|
+| Vineet Kumar | The instruction set: opcodes, formats, binary codes and branch conditions (`src/isa.c`). The CPU parts: registers, ALU and flags, buses, RAM, clock, control unit (`src/components.c`). The fetch, decode, execute cycle (`src/cpu.c`). |
+| Sakshat Nandkumar Patil | Translated both C programs by hand into our assembly and binary (`src/programs.c`). The printer that shows the CPU and RAM in binary, hex and ASCII (`src/display.c`). The tests (`tests/test_spartan.c`). |
+| Aishwarya Madhave | The two C programs (`programs/add.c`, `programs/multiply.c`). The CPU, bus and RAM diagram. The report and the program that makes its tables (`report/gen_report.c`). |
+
+## About
+
 A 16-bit CPU simulated in C. Two C programs were translated by hand into our assembly and binary, put into RAM by hand, and run with a clocked fetch, decode, execute cycle.
 
 The code uses no library functions except `printf` / `putchar` for printing.
-
-Team: Vineet Kumar, Sakshat Nandkumar Patil, Aishwarya Madhave
 
 ## Test Instructions
 
