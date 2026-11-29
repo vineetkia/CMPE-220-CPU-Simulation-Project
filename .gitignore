@@ -18,3 +18,6 @@ report/layout/*.out
 # the submission zip (run "make zip" to make it)
 CMPE_220_Final_Project.zip
 CMPE220_SPARTAN16.zip
+
+# the slides (kept on our computers, not in the repo)
+*.pptx
