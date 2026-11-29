@@ -2,7 +2,9 @@
 
 ## Team
 
-| Member | What they worked on |
+All three of us contributed equally to this project. The table shows the part each person led.
+
+| Member | Led |
 |---|---|
 | Vineet Kumar | The instruction set: opcodes, formats, binary codes and branch conditions (`src/isa.c`). The CPU parts: registers, ALU and flags, buses, RAM, clock, control unit (`src/components.c`). The fetch, decode, execute cycle (`src/cpu.c`). |
 | Sakshat Nandkumar Patil | Translated `multiply.c` by hand into our assembly, and turned both programs into binary (`src/programs.c`). The printer that shows the CPU and RAM in binary, hex and ASCII (`src/display.c`). The tests (`tests/test_spartan.c`). |
