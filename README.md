@@ -5,12 +5,17 @@
 | Member | What they worked on |
 |---|---|
 | Vineet Kumar | The instruction set: opcodes, formats, binary codes and branch conditions (`src/isa.c`). The CPU parts: registers, ALU and flags, buses, RAM, clock, control unit (`src/components.c`). The fetch, decode, execute cycle (`src/cpu.c`). |
-| Sakshat Nandkumar Patil | Translated both C programs by hand into our assembly and binary (`src/programs.c`). The printer that shows the CPU and RAM in binary, hex and ASCII (`src/display.c`). The tests (`tests/test_spartan.c`). |
-| Aishwarya Madhave | The two C programs (`programs/add.c`, `programs/multiply.c`). The CPU, bus and RAM diagram. The report and the program that makes its tables (`report/gen_report.c`). |
+| Sakshat Nandkumar Patil | Translated `multiply.c` by hand into our assembly, and turned both programs into binary (`src/programs.c`). The printer that shows the CPU and RAM in binary, hex and ASCII (`src/display.c`). The tests (`tests/test_spartan.c`). |
+| Aishwarya Madhave | The two example programs: `programs/add.asm` (written directly in our assembly) and `programs/multiply.c` (written in C). The CPU, bus and RAM diagram. The report and the program that makes its tables (`report/gen_report.c`). |
 
 ## About
 
-A 16-bit CPU simulated in C. Two C programs were translated by hand into our assembly and binary, put into RAM by hand, and run with a clocked fetch, decode, execute cycle.
+A 16-bit CPU simulated in C. It runs two example programs:
+
+- Program 1 (`add`) was written directly in our assembly (`programs/add.asm`).
+- Program 2 (`multiply`) was written in C (`programs/multiply.c`) and translated by hand into our assembly.
+
+We turned both into binary by hand, put the binary into RAM by hand, and ran it with a clocked fetch, decode, execute cycle.
 
 The code uses no library functions except `printf` / `putchar` for printing.
 
@@ -77,8 +82,8 @@ The output shows, in order:
 
 | Section | What it shows |
 |---|---|
-| STEP 1 | the C program |
-| STEP 2 | our hand translation: C line, assembly, binary, hex |
+| STEP 1 | the program we wrote: `add.asm` (assembly) or `multiply.c` (C) |
+| STEP 2 | our hand translation: C line (or comment), assembly, binary, hex |
 | STEP 3 | RAM after we put the binary in by hand (program starts at 0x00) |
 | STEP 4 | every instruction, one by one (see below) |
 | last lines | `Halted after N instructions (M clock ticks)` and `Program output: ...` |
@@ -99,7 +104,7 @@ Program 1 runs 6 instructions (18 clock ticks). Program 2 runs 28 instructions (
 make test
 ```
 
-Expected last line of the C tests: `10 tests, 90 checks, 0 failed`. It then checks both programs give the same answer as the C versions built with `cc`.
+Expected last line of the C tests: `10 tests, 90 checks, 0 failed`. It then checks that add prints 12 and that multiply gives the same answer as `multiply.c` built with `cc`.
 
 ## If something does not work
 
@@ -120,7 +125,7 @@ Expected last line of the C tests: `10 tests, 90 checks, 0 failed`. It then chec
 | `./spartan run add --quiet` | only the answer |
 | `./spartan isa` | the instruction table with binary codes |
 | `./spartan list` | the programs |
-| `./spartan source add` | the C program |
+| `./spartan source add` | the program we wrote (`add.asm`; `multiply` shows `multiply.c`) |
 | `make test` | runs the tests |
 | `make outputs` | saves both runs in `output/` |
 | `make report` | rebuilds the PDF (needs `pdflatex`) |
@@ -131,8 +136,9 @@ Expected last line of the C tests: `10 tests, 90 checks, 0 failed`. It then chec
 
 | File | Contents |
 |---|---|
-| `programs/add.c`, `programs/multiply.c` | the two C programs |
-| `src/programs.c` | their hand translation into assembly and binary |
+| `programs/add.asm` | program 1, written directly in our assembly |
+| `programs/multiply.c` | program 2, written in C |
+| `src/programs.c` | the hand translation of both into binary |
 | `src/components.c` | CPU parts: registers, ALU, flags, buses, RAM, clock, control unit |
 | `src/cpu.c` | the CPU and the fetch, decode, execute cycle |
 | `src/isa.c` | the instruction set and decoding |

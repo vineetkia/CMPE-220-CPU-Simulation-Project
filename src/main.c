@@ -8,11 +8,11 @@
  *     ./spartan run add --quiet    just print the answer
  *     ./spartan list               list the programs
  *     ./spartan isa                print the instruction table
- *     ./spartan source add         print the C program we started from
+ *     ./spartan source add         print the program we wrote first (C or assembly)
  *
  * "run" shows the whole thing:
- *     1. the C program
- *     2. our hand translation into assembly and binary
+ *     1. the program we wrote first: add.asm (assembly) or multiply.c (C)
+ *     2. our hand translation into assembly (multiply only) and binary
  *     3. RAM after we put the binary in by hand
  *     4. every instruction: the clock ticks for fetch, decode and execute,
  *        then the CPU registers, the ALU and the RAM
@@ -33,14 +33,14 @@ static void usage(void)
            "  run PROGRAM [--quiet]   run a program and show every step\n"
            "  list                    list the programs\n"
            "  isa                     print the instruction table\n"
-           "  source PROGRAM          print the C program we started from\n"
+           "  source PROGRAM          print the program we wrote first (C or assembly)\n"
            "\n"
            "programs:\n");
     for (i = 0; i < PROGRAM_COUNT; i++)
         printf("  %-10s %s\n", PROGRAMS[i].name, PROGRAMS[i].title);
 }
 
-/* Accept "add", "add.c" or "programs/add.c": keep the part after the last '/'
+/* Accept "add", "add.asm" or "programs/add.asm": keep the part after the last '/'
  * and before the first '.'. */
 static const HandProgram *program_from_arg(const char *arg)
 {
@@ -133,7 +133,7 @@ int main(int argc, char **argv)
         return cmd_isa();
     if (text_equal(argv[1], "list")) {
         for (i = 0; i < PROGRAM_COUNT; i++)
-            printf("%-10s %s  (%s)\n", PROGRAMS[i].name, PROGRAMS[i].title, PROGRAMS[i].c_file);
+            printf("%-10s %s  (%s)\n", PROGRAMS[i].name, PROGRAMS[i].title, PROGRAMS[i].source_file);
         return 0;
     }
     if (!text_equal(argv[1], "run") && !text_equal(argv[1], "source")) {
@@ -161,8 +161,8 @@ int main(int argc, char **argv)
     }
 
     if (text_equal(argv[1], "source")) {
-        for (i = 0; prog->c_source[i]; i++)
-            printf("%s\n", prog->c_source[i]);
+        for (i = 0; prog->source[i]; i++)
+            printf("%s\n", prog->source[i]);
         return 0;
     }
     return cmd_run(prog, quiet);

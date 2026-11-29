@@ -4,7 +4,7 @@
  * instruction formats, and the code that splits a 16-bit instruction word
  * into its fields (decoding). The CPU, the trace printer and the report use it.
  *
- * Our programs are translated into binary by hand (see programs.c), so there
+ * We turned our programs into binary by hand (see programs.c), so there
  * is no assembler: this file only goes from binary to fields, never back.
  */
 #include "isa.h"

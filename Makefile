@@ -30,19 +30,23 @@ build/gen_report: $(PARTS) report/gen_report.c $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc -o build/gen_report $(PARTS) report/gen_report.c
 
 # The C tests, then two checks for each program:
-#   - the copy of the C program in src/programs.c matches programs/NAME.c
-#   - our simulator prints the same answer as the C program built with $(CC)
+#   - the copy in src/programs.c matches what we wrote (programs/add.asm, programs/multiply.c)
+#   - the answer is right: 12 for add, and for multiply the same answer as
+#     multiply.c built with $(CC)
 test: build/test_spartan spartan
 	./build/test_spartan
-	@for p in add multiply; do \
-	  ./spartan source $$p > build/$$p.copy; \
-	  awk '/\*\//{f=1; next} f' programs/$$p.c | awk 'NF {s=1} s' > build/$$p.file; \
-	  cmp -s build/$$p.copy build/$$p.file || { echo "FAILED: the copy of programs/$$p.c in src/programs.c is different"; exit 1; }; \
-	  $(CC) -o build/$$p.host programs/$$p.c || exit 1; \
-	  want=$$(./build/$$p.host); got=$$(./spartan run $$p --quiet | sed 's/Program output: //'); \
-	  [ "$$want" = "$$got" ] || { echo "FAILED: $$p prints $$got, built with $(CC) it prints $$want"; exit 1; }; \
-	  echo "$$p: C copy matches programs/$$p.c, answer $$got is the same as with $(CC)"; \
-	done
+	@./spartan source add > build/add.copy; \
+	  cmp -s build/add.copy programs/add.asm || { echo "FAILED: the copy of programs/add.asm in src/programs.c is different"; exit 1; }; \
+	  got=$$(./spartan run add --quiet | sed 's/Program output: //'); \
+	  [ "$$got" = "12" ] || { echo "FAILED: add prints $$got, 5 + 7 is 12"; exit 1; }; \
+	  echo "add: copy matches programs/add.asm, answer $$got (5 + 7 = 12)"
+	@./spartan source multiply > build/multiply.copy; \
+	  awk '/\*\//{f=1; next} f' programs/multiply.c | awk 'NF {s=1} s' > build/multiply.file; \
+	  cmp -s build/multiply.copy build/multiply.file || { echo "FAILED: the copy of programs/multiply.c in src/programs.c is different"; exit 1; }; \
+	  $(CC) -o build/multiply.host programs/multiply.c || exit 1; \
+	  want=$$(./build/multiply.host); got=$$(./spartan run multiply --quiet | sed 's/Program output: //'); \
+	  [ "$$want" = "$$got" ] || { echo "FAILED: multiply prints $$got, built with $(CC) it prints $$want"; exit 1; }; \
+	  echo "multiply: C copy matches programs/multiply.c, answer $$got is the same as with $(CC)"
 
 outputs: spartan
 	mkdir -p output
@@ -51,7 +55,7 @@ outputs: spartan
 	./spartan isa > output/isa.txt
 
 # Each report table is printed by gen_report and saved to report/generated/.
-# The C listings come straight from the .c and .h files (LaTeX reads them).
+# The listings come straight from the source files (LaTeX reads them).
 # pdflatex runs twice: the second run fills in the total page count.
 REPORT_PARTS = isa_table cond_table formats results add_translate add_ram add_trace mul_translate mul_ram mul_trace
 
@@ -59,8 +63,7 @@ report: build/gen_report
 	mkdir -p report/generated
 	for part in $(REPORT_PARTS); do ./build/gen_report $$part > report/generated/$$part.tex || exit 1; done
 	awk '/The whole computer/{s=NR} /} CPU;/{e=NR} END{print "\\lstinputlisting[style=csrc, firstline=" s ", lastline=" e ", firstnumber=1]{../src/cpu.h}"}' src/cpu.h > report/generated/cpu_struct.tex
-	n=$$(awk '/\*\//{f=1; next} f && NF {print NR; exit}' programs/add.c); \
-	  printf '\\lstinputlisting[style=csrc, firstline=%s, firstnumber=1]{../programs/add.c}\n' $$n > report/generated/add_c.tex
+	printf '\\lstinputlisting[style=asmsrc]{../programs/add.asm}\n' > report/generated/add_asm.tex
 	n=$$(awk '/\*\//{f=1; next} f && NF {print NR; exit}' programs/multiply.c); \
 	  printf '\\lstinputlisting[style=csrc, firstline=%s, firstnumber=1]{../programs/multiply.c}\n' $$n > report/generated/mul_c.tex
 	cd report && pdflatex -interaction=nonstopmode -halt-on-error report.tex > /dev/null || (tail -20 report.log; exit 1)
