@@ -100,12 +100,21 @@ void print_program(const HandProgram *prog, const CPU *cpu)
     printf("==============================================================================\n");
     printf("PROGRAM: %s  (%s)\n", prog->name, prog->title);
 
-    heading("STEP 1: THE C PROGRAM");
-    for (line = 0; prog->c_source[line]; line++)
-        printf("    %s\n", prog->c_source[line]);
+    if (prog->from_c) {
+        heading("STEP 1: THE C PROGRAM");
+    } else {
+        heading("STEP 1: THE PROGRAM, WRITTEN DIRECTLY IN OUR ASSEMBLY");
+    }
+    for (line = 0; prog->source[line]; line++)
+        printf("    %s\n", prog->source[line]);
 
-    heading("STEP 2: TRANSLATED BY HAND INTO OUR ASSEMBLY, THEN INTO BINARY");
-    printf("  ADDR  C LINE                      ASSEMBLY          BINARY (fields)        HEX\n");
+    if (prog->from_c) {
+        heading("STEP 2: TRANSLATED BY HAND INTO OUR ASSEMBLY, THEN INTO BINARY");
+        printf("  ADDR  C LINE                      ASSEMBLY          BINARY (fields)        HEX\n");
+    } else {
+        heading("STEP 2: OUR ASSEMBLY TURNED INTO BINARY BY HAND");
+        printf("  ADDR  COMMENT                     ASSEMBLY          BINARY (fields)        HEX\n");
+    }
     for (addr = 0; addr < prog->word_count; addr++) {
         const ProgramWord *w = &prog->words[addr];
         uint16_t word = bin(w->bits);
@@ -116,7 +125,7 @@ void print_program(const HandProgram *prog, const CPU *cpu)
             text_fields(&fields, word);
         else
             text_bin(&fields, word, 16);
-        printf("  0x%02X  %-27s %-17s %-22s %04X\n", addr, w->c_line, w->assembly, fields.s, word);
+        printf("  0x%02X  %-27s %-17s %-22s %04X\n", addr, w->note, w->assembly, fields.s, word);
     }
 
     heading("STEP 3: THE BINARY PUT INTO RAM BY HAND (the program starts at 0x00, PC = 00)");

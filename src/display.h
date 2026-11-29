@@ -9,7 +9,7 @@
 #include "cpu.h"
 #include "programs.h"
 
-/* Step 1 to 3: the C program, our hand translation, and RAM after we put the binary in. */
+/* Step 1 to 3: the program we wrote (C or assembly), our hand translation, and RAM after we put the binary in. */
 void print_program(const HandProgram *prog, const CPU *cpu);
 
 /* After each instruction: the clock ticks, the CPU contents and the RAM. */

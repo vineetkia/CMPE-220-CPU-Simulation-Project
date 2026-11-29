@@ -1,6 +1,6 @@
 /*
  * test_spartan.c
- * Tests for the CPU simulator and our hand-translated programs.
+ * Tests for the CPU simulator and our two programs (binary written by hand).
  * Run them with:  make test
  * Like the simulator, the tests only use the C library for printing.
  */

@@ -1,12 +1,14 @@
 /*
  * programs.c
- * Our two example programs, translated by hand.
+ * Our two example programs, turned into binary by hand.
  *
- * For each program we did three things ourselves, on paper:
- *   1. wrote it in C               (programs/add.c, programs/multiply.c)
- *   2. translated the C into our assembly language
- *   3. turned every assembly line into 16 bits, using the instruction table
- *      and the formats in isa.c (opcode first, then the register and address fields)
+ * Program 1 (add) was written directly in our assembly (programs/add.asm).
+ * Program 2 (multiply) was written in C (programs/multiply.c), and we
+ * translated the C into our assembly by hand.
+ *
+ * Then, for both, we turned every assembly line into 16 bits, using the
+ * instruction table and the formats in isa.c (opcode first, then the register
+ * and address fields).
  *
  * The tables below are the result. There is no assembler and no loader:
  * put_in_ram() just copies the binary we typed into RAM, word 0 at address 0x00.
@@ -14,21 +16,25 @@
  */
 #include "programs.h"
 
-/* A copy of each C program (without its comment block), so the simulator can
- * show it without reading files. "make test" checks it matches programs/add.c and programs/multiply.c. */
-static const char *const ADD_C_SOURCE[] = {
-    "#include <stdio.h>",
+/* A copy of what we wrote first, so the simulator can show it without reading
+ * files. "make test" checks these match programs/add.asm and programs/multiply.c
+ * (the C copy leaves out the comment block at the top). */
+static const char *const ADD_ASM_SOURCE[] = {
+    "; add.asm",
+    "; Program 1: add two numbers (5 + 7 = 12).",
+    "; Written directly in our SPARTAN-16 assembly, with no C first.",
+    "; We turned it into binary by hand. The binary is in src/programs.c.",
     "",
-    "int a = 5;",
-    "int b = 7;",
-    "int c;",
+    "        LD   R1, a          ; R1 = a",
+    "        LD   R2, b          ; R2 = b",
+    "        ADD  R3, R1, R2     ; R3 = R1 + R2",
+    "        ST   R3, c          ; c = R3",
+    "        OUT  R3             ; print R3",
+    "        HALT                ; stop",
     "",
-    "int main(void)",
-    "{",
-    "    c = a + b;",
-    "    printf(\"%d\\n\", c);",
-    "    return 0;",
-    "}",
+    "a:      5                   ; data",
+    "b:      7",
+    "c:      0",
     0
 };
 
@@ -52,29 +58,30 @@ static const char *const MULTIPLY_C_SOURCE[] = {
 };
 
 /*
- * Program 1: add two numbers.
+ * Program 1: add two numbers, written directly in our assembly (programs/add.asm).
  *
- *     c = a + b;          with a = 5, b = 7
+ *     c = a + b           with a = 5, b = 7
  *
  * How we encoded "LD R1, a" (a is at address 0x06):
  *     LD = opcode 1000, format M:  op | r | m | addr8
  *     1000 | 001 (R1) | 0 (fixed address) | 00000110 (0x06)
  */
 static const ProgramWord ADD_WORDS[] = {
-    /*  binary (by hand)        assembly (by hand)   C line                    */
-    { "1000 001 0 00000110",   "LD R1, a",          "c = a + b;" },          /* 0x00 */
-    { "1000 010 0 00000111",   "LD R2, b",          "" },                    /* 0x01 */
-    { "0001 011 001 010 000",  "ADD R3, R1, R2",    "" },                    /* 0x02 */
-    { "1001 011 0 00001000",   "ST R3, c",          "" },                    /* 0x03 */
-    { "1111 011 0 00000000",   "OUT R3",            "printf(\"%d\\n\", c);" }, /* 0x04 */
-    { "0000 000000000000",     "HALT",              "return 0;" },           /* 0x05 */
-    { "0000000000000101",      "a = 5",             "int a = 5;" },          /* 0x06 */
-    { "0000000000000111",      "b = 7",             "int b = 7;" },          /* 0x07 */
-    { "0000000000000000",      "c = 0",             "int c;" },              /* 0x08 */
+    /*  binary (by hand)        assembly (we wrote)  comment from add.asm      */
+    { "1000 001 0 00000110",   "LD R1, a",          "R1 = a" },              /* 0x00 */
+    { "1000 010 0 00000111",   "LD R2, b",          "R2 = b" },              /* 0x01 */
+    { "0001 011 001 010 000",  "ADD R3, R1, R2",    "R3 = R1 + R2" },        /* 0x02 */
+    { "1001 011 0 00001000",   "ST R3, c",          "c = R3" },              /* 0x03 */
+    { "1111 011 0 00000000",   "OUT R3",            "print R3" },            /* 0x04 */
+    { "0000 000000000000",     "HALT",              "stop" },                /* 0x05 */
+    { "0000000000000101",      "a = 5",             "data" },                /* 0x06 */
+    { "0000000000000111",      "b = 7",             "" },                    /* 0x07 */
+    { "0000000000000000",      "c = 0",             "" },                    /* 0x08 */
 };
 
 /*
- * Program 2: multiply two numbers using only addition.
+ * Program 2: multiply two numbers using only addition, written in C
+ * (programs/multiply.c) and translated into our assembly by hand.
  *
  *     while (b > 0) { result = result + a; b = b - 1; }      with a = 5, b = 3
  *
@@ -103,12 +110,12 @@ static const ProgramWord MULTIPLY_WORDS[] = {
 
 const HandProgram PROGRAMS[] = {
     {
-        "add", "Add two numbers", "programs/add.c", ADD_C_SOURCE,
+        "add", "Add two numbers", "programs/add.asm", 0, ADD_ASM_SOURCE,
         ADD_WORDS, sizeof ADD_WORDS / sizeof ADD_WORDS[0], 6,
         { { {"a", 0x06}, {"b", 0x07}, {"c", 0x08} }, 3 },
     },
     {
-        "multiply", "Multiply two numbers using only ADD", "programs/multiply.c", MULTIPLY_C_SOURCE,
+        "multiply", "Multiply two numbers using only ADD", "programs/multiply.c", 1, MULTIPLY_C_SOURCE,
         MULTIPLY_WORDS, sizeof MULTIPLY_WORDS / sizeof MULTIPLY_WORDS[0], 12,
         { { {"loop", 0x03}, {"done", 0x0A}, {"a", 0x0C}, {"b", 0x0D}, {"result", 0x0E} }, 5 },
     },
