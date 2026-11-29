@@ -24,7 +24,9 @@
 #define MAX_NAME    32      /* longest label name */
 #define MAX_SYMBOLS 16      /* most labels in one program */
 
-/* Opcodes go in bits 15..12 of every instruction. */
+/* Opcodes go in bits 15..12 of every instruction (the top 4 bits).
+ * The enum counts up from 0, so OP_HALT = 0 (0000), OP_ADD = 1 (0001) ...
+ * OP_OUT = 15 (1111). Example: 0x3450 starts with 0011 = 3 = OP_MUL. */
 enum {
     OP_HALT, OP_ADD, OP_SUB, OP_MUL,
     OP_AND,  OP_OR,  OP_ADDI, OP_LI,
@@ -35,7 +37,10 @@ enum {
     OP_OUT
 };
 
-/* The instruction formats. FORMATS[] in isa.c lists the fields of each one. */
+/* The instruction formats. FORMATS[] in isa.c lists the fields of each one.
+ * A format is just "how the other 12 bits are cut up". Example:
+ *   R format  ADD R1, R1, R2  ->  0001 | 001 | 001 | 010 | 000
+ *                                 op     rd    rs    rt    unused   */
 typedef enum { FMT_R, FMT_I, FMT_L, FMT_M, FMT_MX, FMT_B, FMT_S, FMT_N, FMT_COUNT } Format;
 
 typedef struct {
@@ -64,7 +69,10 @@ typedef struct {
     int count;
 } SymbolTable;
 
-/* All the fields of one instruction word. This is what the control unit looks at. */
+/* All the fields of one instruction word. This is what the control unit looks at.
+ * decode() fills in every field, even the ones this instruction does not use,
+ * and the CPU just picks the ones it needs. Example for 0x3450 (MUL R2, R1, R2):
+ * op = 3, rd = 2, rs = 1, rt = 2. The imm and addr fields hold leftovers. */
 typedef struct {
     uint16_t word;
     int op, rd, rs, rt;

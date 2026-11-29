@@ -43,7 +43,10 @@ typedef struct {
 int  regfile_read(const RegisterFile *rf, int n);
 int  regfile_write(RegisterFile *rf, int n, int value);   /* returns 0 for R0 */
 
-/* Z = result was zero, N = result negative, C = carry/borrow, V = signed overflow. */
+/* Z = result was zero, N = result negative, C = carry/borrow, V = signed overflow.
+ * The ALU sets these after ADD, SUB, MUL, CMP ... and the branches read them.
+ * Example: CMP R1, R3 with R1 = 4, R3 = 1 works out 4 - 1 = 3, so Z = 0
+ * (not zero) and N = 0 (not negative). BGT then sees "bigger" and jumps. */
 typedef struct {
     int z, n, c, v;
 } Flags;

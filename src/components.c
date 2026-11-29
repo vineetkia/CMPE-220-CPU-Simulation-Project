@@ -14,12 +14,15 @@ void register_init(Register *r, const char *name, int bits)
     r->value = 0;
 }
 
+/* Put a value in a register, cut down to the register's size.
+ * Example: PC has 8 bits, so loading 0x100 keeps 0x00 (the 9th bit is lost). */
 void register_load(Register *r, int value)
 {
     /* keep only as many bits as the register has */
     r->value = (unsigned)value & ((1u << r->bits) - 1);
 }
 
+/* Read Rn. R0 is wired to zero, so reading it always gives 0. */
 int regfile_read(const RegisterFile *rf, int n)
 {
     if (n == 0)
@@ -39,6 +42,16 @@ int regfile_write(RegisterFile *rf, int n, int value)
 
 /* ----- ALU ----- */
 
+/* Do one operation on A and B, set the flags, and return the 16-bit result.
+ * We compute in 32 bits first, so we can see if the answer went past 16 bits.
+ *
+ * Flag examples (all numbers are 16 bits):
+ *   ADD 5 + 7       = 12      Z=0 N=0 C=0 V=0  normal case
+ *   ADD 0xFFFF + 1  = 0x0000  Z=1 C=1          went past 16 bits, the carry falls off
+ *   ADD 0x7FFF + 1  = 0x8000  N=1 V=1          two positives gave a "negative": overflow
+ *   SUB 1 - 1       = 0       Z=1              this is how CMP finds "equal"
+ *   SUB 3 - 5       = 0xFFFE  N=1 C=1          C = 1 means we had to borrow
+ * CMP is a SUB that throws the result away and keeps only the flags. */
 unsigned alu_compute(ALU *alu, int op, int a_in, int b_in)
 {
     uint32_t a = (uint32_t)a_in & WORD_MASK;
@@ -96,11 +109,15 @@ unsigned alu_compute(ALU *alu, int op, int a_in, int b_in)
 
 /* ----- buses ----- */
 
+/* Put a value on a bus. Extra bits are cut off, like on real wires:
+ * the address bus is 8 bits wide, so it can only carry 0x00 .. 0xFF. */
 void bus_put(Bus *bus, int value)
 {
     bus->value = (unsigned)value & ((1u << bus->bits) - 1);
 }
 
+/* Remember this bus transfer so the trace can print it, like
+ * "fetch: MEM READ  addr 0x02 -> data 0x1650". Nothing else uses the log. */
 static void log_transfer(SystemBus *bus, BusPhase phase, XferKind kind, unsigned addr, unsigned data)
 {
     if (bus->log_count < MAX_TRANSFERS) {
@@ -112,6 +129,7 @@ static void log_transfer(SystemBus *bus, BusPhase phase, XferKind kind, unsigned
     }
 }
 
+/* Connect the bus to RAM and to the output port. All buses start at 0. */
 void sysbus_init(SystemBus *bus, Memory *memory, OutputPort *out_port)
 {
     bus->address.name = "address";
@@ -126,6 +144,11 @@ void sysbus_init(SystemBus *bus, Memory *memory, OutputPort *out_port)
     bus->log_count = 0;
 }
 
+/* A memory read, in the same order real hardware does it:
+ *   1. the CPU puts the address on the address bus
+ *   2. the control bus says MEM READ
+ *   3. RAM puts that word on the data bus, and the CPU takes it from there
+ * Example: reading address 0x40 (n) puts 0x0004 on the data bus. */
 unsigned sysbus_read(SystemBus *bus, int addr, BusPhase phase)
 {
     bus_put(&bus->address, addr);
@@ -135,6 +158,8 @@ unsigned sysbus_read(SystemBus *bus, int addr, BusPhase phase)
     return bus->data.value;
 }
 
+/* A memory write: address on the address bus, the value on the data bus,
+ * the control bus says MEM WRITE, and RAM stores the value at that address. */
 void sysbus_write(SystemBus *bus, int addr, int value, BusPhase phase)
 {
     bus_put(&bus->address, addr);
@@ -144,6 +169,8 @@ void sysbus_write(SystemBus *bus, int addr, int value, BusPhase phase)
     log_transfer(bus, phase, XFER_WRITE, bus->address.value, bus->data.value);
 }
 
+/* OUT: the value goes on the data bus with IO WRITE, and the output port
+ * keeps it. main.c prints these at the end as "Program output: ...". */
 void sysbus_output(SystemBus *bus, int value, BusPhase phase)
 {
     bus_put(&bus->data, value);
@@ -156,6 +183,8 @@ void sysbus_output(SystemBus *bus, int value, BusPhase phase)
 
 /* ----- clock ----- */
 
+/* One clock tick. Each instruction takes 3: fetch, decode, execute.
+ * Example: add runs 6 instructions, so the clock ends at 6 x 3 = 18 ticks. */
 unsigned long clock_tick(Clock *clock)
 {
     clock->cycle++;
@@ -165,11 +194,20 @@ unsigned long clock_tick(Clock *clock)
 
 /* ----- control unit ----- */
 
+/* DECODE: the control unit splits the word in IR into its fields
+ * (opcode, registers, immediate). See decode() in isa.c for an example. */
 Decoded control_decode(unsigned ir_value)
 {
     return decode((uint16_t)ir_value);
 }
 
+/* Should this branch jump? It only looks at the flags left by the last CMP.
+ * "less than" for signed numbers is N != V. Normally V = 0, so it is just
+ * "the result of A - B was negative". V fixes the answer when A - B overflowed.
+ *
+ * Example from factorial: CMP R1, R3 then BGT recurse
+ *   k = 4: 4 - 1 = 3  -> Z = 0, N = V = 0 -> not equal, not less -> jump
+ *   k = 1: 1 - 1 = 0  -> Z = 1            -> equal              -> no jump */
 int control_branch_taken(int cond, const Flags *flags)
 {
     int less = flags->n != flags->v;    /* signed "less than" */

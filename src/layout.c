@@ -58,6 +58,8 @@ static void add_symbol(SymbolTable *symbols, const char *name, int value)
     s->value = value;
 }
 
+/* Names for addresses, so the printout says "CALL factorial" and not
+ * "CALL 0x07". Like the labels in an assembly listing. */
 void make_symbols(SymbolTable *symbols)
 {
     symbols->count = 0;
@@ -68,6 +70,10 @@ void make_symbols(SymbolTable *symbols)
     add_symbol(symbols, "result", ADDR_RESULT);
 }
 
+/* The loader: what the operating system does before a program starts.
+ * It copies the executable into RAM, one segment at a time, and sets the
+ * two registers the program needs: SP (empty stack) and PC (first instruction).
+ * After this: TEXT = 0x00..0x13, DATA = 0x40..0x41, PC = 0x00, SP = 0x100. */
 void load_program(CPU *cpu)
 {
     int i;
@@ -82,11 +88,14 @@ void load_program(CPU *cpu)
     register_load(&cpu->pc, TEXT_START);        /* 5. start at main */
 }
 
+/* Which function an instruction belongs to: 0x00..0x06 is main, the rest is
+ * factorial. Used for labels like "return to 0x10 in factorial". */
 const char *function_at(int addr)
 {
     return addr < ADDR_FACTORIAL ? "main" : "factorial";
 }
 
+/* Which segment an address is in. Example: 0x41 -> "DATA", 0xFE -> "STACK". */
 const char *segment_of(int addr)
 {
     if (addr <= TEXT_END)

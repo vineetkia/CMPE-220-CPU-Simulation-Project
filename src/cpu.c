@@ -28,13 +28,16 @@ void cpu_init(CPU *cpu)
     register_init(&cpu->mdr, "MDR", 16);
 }
 
-/* Hex with at least 2 digits, like "0A" or "100". */
+/* Hex with at least 2 digits, like "0A" or "100". Only used for the printout. */
 static void hex2(Text *t, unsigned value)
 {
     text_hex(t, value, value > 0xFFF ? 4 : value > 0xFF ? 3 : 2);
 }
 
-/* Memory access always goes through MAR, MDR and the system bus. */
+/* Memory access always goes through MAR, MDR and the system bus, never
+ * straight into the memory array. That is how the real CPU works:
+ *   read:  MAR <- address, the bus brings the word back, MDR <- word
+ *   write: MAR <- address, MDR <- value, the bus carries it to RAM */
 static unsigned mem_read(CPU *cpu, int addr, BusPhase phase)
 {
     register_load(&cpu->mar, addr);
@@ -50,13 +53,16 @@ static void mem_write(CPU *cpu, int addr, int value, StepRecord *rec)
     rec->mem_written[cpu->mar.value] = 1;
 }
 
+/* Write a register and mark it as changed, so the printout can highlight it. */
 static void set_reg(CPU *cpu, int n, int value, StepRecord *rec)
 {
     if (regfile_write(&cpu->regs, n, value))
         rec->reg_written[n] = 1;
 }
 
-/* Run the ALU on two registers: ADD, SUB, MUL, AND, OR. */
+/* Run the ALU on two registers: ADD, SUB, MUL, AND, OR.
+ * Example: ADD R3, R1, R2 with R1 = 5, R2 = 7 -> R3 = 12.
+ * The text "R3 <- 5 + 7 = 12" is what the trace shows for this step. */
 static void exec_alu(CPU *cpu, const Decoded *d, StepRecord *rec)
 {
     static const char SIGNS[] = "?+-x&|";   /* indexed by opcode 1..5 */
@@ -78,7 +84,11 @@ static void exec_alu(CPU *cpu, const Decoded *d, StepRecord *rec)
     text_uint(e, result);
 }
 
-/* LD and ST, with a fixed address or with [rb + imm5]. */
+/* LD and ST. There are two ways to give the address:
+ *   mode 0, a fixed address:   LD R1, n        -> address 0x40
+ *   mode 1, register + offset: LD R1, [SP+1]   -> address SP + 1
+ * Mode 1 is what factorial uses to find its argument k on the stack:
+ * after CALL, SP points at the return address and k is one word above it. */
 static void exec_load_store(CPU *cpu, const Decoded *d, const SymbolTable *symbols, StepRecord *rec)
 {
     Text where, label;
@@ -122,7 +132,18 @@ static void exec_load_store(CPU *cpu, const Decoded *d, const SymbolTable *symbo
     }
 }
 
-/* CALL, RET, PUSH and POP all use the stack. */
+/* CALL, RET, PUSH and POP all use the stack. R7 is SP. The stack grows
+ * down, so PUSH makes SP smaller and POP makes it bigger again.
+ *
+ *   PUSH R1   SP = SP - 1, then M[SP] = R1      (first move, then write)
+ *   POP R1    R1 = M[SP], then SP = SP + 1      (first read, then move)
+ *   CALL f    push the return address (PC already points to the next
+ *             instruction), then PC = f
+ *   RET       pop the return address into PC
+ *
+ * Example: SP = 0x100, PUSH R1 (R1 = 4)   -> SP = 0xFF, M[0xFF] = 4
+ *          then CALL factorial at 0x02     -> SP = 0xFE, M[0xFE] = 0x03
+ * 0x03 is where main carries on when factorial does RET. */
 static void exec_stack(CPU *cpu, const Decoded *d, StepRecord *rec)
 {
     int sp = regfile_read(&cpu->regs, SP);
@@ -173,6 +194,9 @@ static void exec_stack(CPU *cpu, const Decoded *d, StepRecord *rec)
     }
 }
 
+/* Run one instruction: fetch, decode, execute, one clock tick each.
+ * Afterwards we copy the whole machine into rec, so the printer can show
+ * the registers and RAM after this instruction. */
 int cpu_step(CPU *cpu, const SymbolTable *symbols, StepRecord *rec)
 {
     static const StepRecord EMPTY;      /* all zeros */
@@ -189,7 +213,11 @@ int cpu_step(CPU *cpu, const SymbolTable *symbols, StepRecord *rec)
     cpu->bus.log_count = 0;
     cpu->alu.last.used = 0;
 
-    /* 1. FETCH (clock tick 1) */
+    /* 1. FETCH (clock tick 1)
+     * Read the word at address PC into IR, then PC = PC + 1.
+     * PC moves on now, before we even know what the instruction is,
+     * so it already points to the next one. CALL saves exactly this PC.
+     * Example: PC = 0x02 -> IR = M[0x02] = 0xC007 (CALL factorial), PC = 0x03 */
     rec->clock[0] = clock_tick(&cpu->clock);
     pc = (int)cpu->pc.value;
     register_load(&cpu->ir, (int)mem_read(cpu, pc, PHASE_FETCH));
@@ -204,7 +232,8 @@ int cpu_step(CPU *cpu, const SymbolTable *symbols, StepRecord *rec)
     text_add(&rec->fetch, ", IR <- MDR, PC <- ");
     text_hex(&rec->fetch, cpu->pc.value, 2);
 
-    /* 2. DECODE (clock tick 2) */
+    /* 2. DECODE (clock tick 2)
+     * Split IR into its fields. 0xC007 -> opcode 1100 (CALL), addr8 = 0x07 */
     rec->clock[1] = clock_tick(&cpu->clock);
     d = control_decode(cpu->ir.value);
     text_instruction(&rec->text, (uint16_t)cpu->ir.value, symbols);
@@ -213,7 +242,8 @@ int cpu_step(CPU *cpu, const SymbolTable *symbols, StepRecord *rec)
     text_add(&rec->decode, " -> ");
     text_add(&rec->decode, rec->text.s);
 
-    /* 3. EXECUTE (clock tick 3) */
+    /* 3. EXECUTE (clock tick 3)
+     * Do what the opcode says. Each case below is one row of our ISA table. */
     rec->clock[2] = clock_tick(&cpu->clock);
     switch (d.op) {
     case OP_HALT:
@@ -243,7 +273,7 @@ int cpu_step(CPU *cpu, const SymbolTable *symbols, StepRecord *rec)
         break;
     }
 
-    case OP_LI:
+    case OP_LI:     /* load a small number into a register: LI R3, 1 -> R3 = 1 */
         set_reg(cpu, d.rd, d.imm9, rec);
         text_add(e, REG_NAMES[d.rd]);
         text_add(e, " <- ");
@@ -266,7 +296,7 @@ int cpu_step(CPU *cpu, const SymbolTable *symbols, StepRecord *rec)
         break;
     }
 
-    case OP_BR:
+    case OP_BR:     /* a jump only changes PC, so the next fetch comes from there */
         if (control_branch_taken(d.cond, &cpu->flags)) {
             register_load(&cpu->pc, d.addr8);
             text_add(e, "PC <- 0x");
@@ -296,7 +326,7 @@ int cpu_step(CPU *cpu, const SymbolTable *symbols, StepRecord *rec)
 
     cpu->steps++;
 
-    /* take the snapshot */
+    /* take the snapshot: copy registers, flags, buses and all of RAM into rec */
     rec->step = cpu->steps;
     rec->pc = pc;
     rec->ir = cpu->ir.value;
@@ -316,6 +346,7 @@ int cpu_step(CPU *cpu, const SymbolTable *symbols, StepRecord *rec)
     return CPU_OK;
 }
 
+/* Run until HALT. The tests use this when they only need the final answer. */
 int cpu_run(CPU *cpu, const SymbolTable *symbols)
 {
     StepRecord rec;

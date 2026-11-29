@@ -14,6 +14,13 @@
  *   0x40 +-----------------+
  *        |  TEXT           |  the instructions
  *   0x00 +-----------------+
+ *
+ * Why this order: the code and the globals have a fixed size, so they go at
+ * the bottom. The heap and the stack can grow, so they get the free space,
+ * and they grow towards each other (heap up, stack down).
+ *
+ * Why SP starts at 0x100, one past the end of RAM: PUSH first does
+ * SP = SP - 1 and then writes, so the first PUSH writes to 0xFF.
  */
 #ifndef LAYOUT_H
 #define LAYOUT_H

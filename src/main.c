@@ -47,7 +47,7 @@ static void usage(void)
 }
 
 /* Accept "add", "add.asm" or "programs/add.asm": keep the part after the last '/'
- * and before the first '.'. */
+ * and before the first '.'. Example: "programs/add.asm" -> "add". */
 static const HandProgram *program_from_arg(const char *arg)
 {
     char name[32];
@@ -63,6 +63,11 @@ static const HandProgram *program_from_arg(const char *arg)
     return find_program(name);
 }
 
+/* "./spartan run add": the whole assignment 1 flow in one place.
+ *   1. cpu_init     power on, everything is 0, PC = 0x00
+ *   2. put_in_ram   copy our hand-made binary into RAM
+ *   3. cpu_step     fetch, decode, execute, again and again until HALT
+ * With --quiet only the last line is printed: "Program output: 12". */
 static int cmd_run(const HandProgram *prog, int quiet)
 {
     static CPU cpu;
@@ -100,8 +105,11 @@ static int cmd_run(const HandProgram *prog, int quiet)
     return 0;
 }
 
-/* Assignment 2: load factorial into the four segments and run it. Prints the
- * segments after loading, right after every recursive call, and at the end. */
+/* "./spartan layout": assignment 2. run_program() (layout_run.c) loads
+ * factorial into the four segments and runs it on the same CPU, taking a
+ * snapshot of memory after loading, after each CALL, and after HALT.
+ * Here we just print them in order, with the instructions that ran
+ * in between. Snapshots: load, call 1, call 2, call 3, call 4, end. */
 static int cmd_layout(int quiet)
 {
     static Run run;
@@ -133,6 +141,7 @@ static int cmd_layout(int quiet)
     return 0;
 }
 
+/* "./spartan isa": the instruction table and the field layout of each format. */
 static int cmd_isa(void)
 {
     int i;
@@ -158,6 +167,7 @@ static int cmd_isa(void)
     return 0;
 }
 
+/* Read the command (argv[1]) and call the matching cmd_ function. */
 int main(int argc, char **argv)
 {
     const HandProgram *prog = 0;

@@ -66,7 +66,12 @@ const IsaRow ISA_TABLE[] = {
 const int ISA_TABLE_SIZE = sizeof(ISA_TABLE) / sizeof(ISA_TABLE[0]);
 
 
-/* Read the low `bits` bits of value as a signed (two's complement) number. */
+/* Read the low `bits` bits of value as a signed (two's complement) number.
+ * Small fields like imm6 can be negative. If the top bit of the field is 1,
+ * the number is negative, so we subtract 2^bits.
+ * Example: ADDI R1, R1, -1 stores imm6 = 111111 (63).
+ *          The top bit is 1, so 63 - 64 = -1.
+ * Example: imm6 = 000011 (3). The top bit is 0, so it stays 3. */
 int sign_extend(int value, int bits)
 {
     value &= (1 << bits) - 1;
@@ -75,6 +80,7 @@ int sign_extend(int value, int bits)
     return value;
 }
 
+/* A whole 16-bit word as a signed number: 0xFFFF -> -1, 0x0005 -> 5. */
 int to_signed16(int value)
 {
     return sign_extend(value, 16);
@@ -82,6 +88,16 @@ int to_signed16(int value)
 
 /* ----- splitting an instruction word back into fields ----- */
 
+/* Cut a 16-bit word into its fields with shifts and masks.
+ * ">> 12" moves bits 15..12 down to the bottom, "& 0xF" keeps 4 of them.
+ *
+ * Worked example, LD R1, [SP+1] = 0x83E1 = 1000 001 1 111 00001
+ *   op   = bits 15..12 = 1000 = 8      -> LD
+ *   rd   = bits 11..9  = 001  = 1      -> R1 (the register we load into)
+ *   mode = bit  8      = 1             -> address is [register + offset]
+ *   rb   = bits 7..5   = 111  = 7      -> SP
+ *   imm5 = bits 4..0   = 00001 = 1     -> offset +1
+ * So the CPU reads memory at SP + 1 into R1. */
 Decoded decode(uint16_t word)
 {
     Decoded d;
@@ -100,6 +116,9 @@ Decoded decode(uint16_t word)
     return d;
 }
 
+/* Which format an instruction uses, from its opcode. LD and ST have two
+ * formats, so for them we also look at the mode bit:
+ * LD R1, n (mode 0, M format) vs LD R1, [SP+1] (mode 1, MX format). */
 Format decoded_format(const Decoded *d)
 {
     switch (d->op) {
@@ -120,6 +139,7 @@ Format decoded_format(const Decoded *d)
     }
 }
 
+/* 0 -> "JMP", 5 -> "BGT". Anything we did not define -> "?". */
 const char *cond_name(int cond)
 {
     return (cond >= 0 && cond < NUM_CONDS) ? COND_NAMES[cond] : "?";
@@ -152,7 +172,7 @@ void text_address(Text *t, int addr, const SymbolTable *symbols)
     text_hex(t, (unsigned)addr, 2);
 }
 
-/* "R1, " style pieces */
+/* Adds "R1" or "R1, " (when comma is 1). Used by text_instruction below. */
 static void reg(Text *t, int r, int comma)
 {
     text_add(t, REG_NAMES[r]);
@@ -160,7 +180,12 @@ static void reg(Text *t, int r, int comma)
         text_add(t, ", ");
 }
 
-/* Turn a 16-bit word back into assembly text, like "MUL R1, R1, R2". */
+/* Turn a 16-bit word back into assembly text, like "MUL R1, R1, R2".
+ * This is the opposite of what we did by hand: we wrote the bits, and this
+ * reads them back so the printout can show what each word means.
+ * The tests use it to check our hand-written bits match the assembly we meant.
+ * Example: 0xB50D -> op 1011 (branch), cond 0101 (BGT), addr8 0x0D
+ *          -> "BGT recurse" (the name comes from the symbol table). */
 void text_instruction(Text *t, uint16_t word, const SymbolTable *symbols)
 {
     Decoded d = decode(word);
@@ -214,7 +239,9 @@ void text_instruction(Text *t, uint16_t word, const SymbolTable *symbols)
     }
 }
 
-/* The word in binary with a space between fields, like "0011 001 001 010 000". */
+/* The word in binary with a space between fields, like "0011 001 001 010 000".
+ * It walks through the field list of the word's format from bit 15 down,
+ * printing each field's bits and then a space. */
 void text_fields(Text *t, uint16_t word)
 {
     Decoded d = decode(word);
