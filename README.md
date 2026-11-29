@@ -223,17 +223,6 @@ After the assignment 1 checks, the `Assignment 2: program layout` part should pr
 
 # Both assignments
 
-## If something does not work
-
-| Problem | Fix |
-|---|---|
-| `make: command not found` | Use the one-line `cc` command in step 2. |
-| `cc: command not found` | Use `gcc` or `clang` instead of `cc`, same arguments. |
-| `permission denied` when running `./spartan` | Run `chmod +x spartan`, then try again. |
-| Windows | Use WSL or Git Bash with `gcc`. In Command Prompt build `spartan.exe` with the same command and run `spartan.exe run add`. |
-| Output scrolls past too fast | Add `\| less` (press space for the next page, `q` to quit), or open the saved copies in `output/`. |
-| `cd: no such file or directory` after testing in a temporary folder | You deleted the folder you were in. Go back with `cd` to the project folder first. |
-
 ## All commands
 
 | Command | Shows |
