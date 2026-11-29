@@ -1,6 +1,15 @@
 /*
  * text.c
  * Our own small string helpers (see text.h).
+ *
+ * The assignment says no library functions except printing, so instead of
+ * sprintf / strcmp / strlen we build strings with these.
+ * Example:
+ *     Text t;
+ *     text_clear(&t);              t = ""
+ *     text_add(&t, "R1 = ");       t = "R1 = "
+ *     text_int(&t, 5);             t = "R1 = 5"
+ *     printf("%s\n", t.s);         prints R1 = 5
  */
 #include "text.h"
 
@@ -24,6 +33,7 @@ void text_add(Text *t, const char *s)
         text_char(t, *s++);
 }
 
+/* A number in decimal. Example: 125 -> digits 5, 2, 1 (backwards) -> "125" */
 void text_uint(Text *t, unsigned value)
 {
     char digits[12];
@@ -48,6 +58,8 @@ void text_int(Text *t, int value)
     }
 }
 
+/* A number in hex, one digit per 4 bits, highest first.
+ * Example: text_hex(t, 0x3450, 4) -> "3450",  text_hex(t, 6, 2) -> "06" */
 void text_hex(Text *t, unsigned value, int digits)
 {
     static const char HEX[] = "0123456789ABCDEF";
@@ -57,6 +69,7 @@ void text_hex(Text *t, unsigned value, int digits)
         text_char(t, HEX[(value >> (4 * i)) & 0xF]);
 }
 
+/* A number in binary, highest bit first. Example: text_bin(t, 5, 4) -> "0101" */
 void text_bin(Text *t, unsigned value, int bits)
 {
     int i;
@@ -73,6 +86,8 @@ int text_length(const char *s)
     return n;
 }
 
+/* 1 if the two strings are the same (like strcmp(a, b) == 0), else 0.
+ * main.c uses it to read commands: text_equal(argv[1], "run") */
 int text_equal(const char *a, const char *b)
 {
     while (*a && *a == *b) {
@@ -82,6 +97,7 @@ int text_equal(const char *a, const char *b)
     return *a == *b;
 }
 
+/* 1 if s begins with start. Example: text_starts("0x06", "0x") -> 1 */
 int text_starts(const char *s, const char *start)
 {
     while (*start) {

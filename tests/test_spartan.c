@@ -12,6 +12,10 @@
 
 static int checks = 0, failures = 0;
 
+/* CHECK(something that should be true, message). If it is false we print
+ * the file, the line and the message, and count a failure. Example:
+ *     CHECK(run.output == 24, "printed %d", run.output);
+ * prints "FAIL tests/...: printed 23" if the answer was ever wrong. */
 #define CHECK(cond, ...)                                              \
     do {                                                              \
         checks++;                                                     \
@@ -34,6 +38,7 @@ static void run_words(CPU *cpu, const char *const *bits, int count)
     cpu_run(cpu, 0);
 }
 
+/* Load one of our two programs into RAM and run it until HALT. */
 static void run_program(CPU *cpu, const char *name)
 {
     const HandProgram *prog = find_program(name);
@@ -45,6 +50,7 @@ static void run_program(CPU *cpu, const char *name)
 
 /* ----- our two programs ----- */
 
+/* add must print 12, store 12 in c (0x08), and take 6 instructions. */
 static void test_add_program(void)
 {
     static CPU cpu;
@@ -54,6 +60,7 @@ static void test_add_program(void)
     CHECK(cpu.steps == 6, "add took %d instructions", cpu.steps);
 }
 
+/* multiply must print 15 (5 + 5 + 5), using only ADD. */
 static void test_multiply_program(void)
 {
     static CPU cpu;
@@ -99,6 +106,8 @@ static void test_hand_encoding(void)
 
 /* ----- the CPU parts ----- */
 
+/* 3 ticks per instruction: add (6 instructions) = 18 ticks, and the
+ * second instruction uses ticks 4, 5 and 6. */
 static void test_clock(void)
 {
     static CPU cpu;
@@ -115,6 +124,7 @@ static void test_clock(void)
           "instruction 2 ticks are %lu %lu %lu", rec.clock[0], rec.clock[1], rec.clock[2]);
 }
 
+/* The flag examples from alu_compute() in components.c. */
 static void test_alu_and_flags(void)
 {
     Flags flags = {0, 0, 0, 0};
@@ -127,6 +137,8 @@ static void test_alu_and_flags(void)
     CHECK(alu_compute(&alu, OP_MUL, 300, 300) == ((300 * 300) & 0xFFFF) && flags.c == 1, "300 x 300");
 }
 
+/* Memory is only reached through MAR, MDR and the bus: a store must show
+ * up as a MEM WRITE on the bus, with MAR = the address and MDR = the value. */
 static void test_fetch_uses_mar_mdr_and_bus(void)
 {
     static const char *const words[] = {
@@ -154,6 +166,7 @@ static void test_fetch_uses_mar_mdr_and_bus(void)
     CHECK(cpu.memory.words[0x20] == 5, "memory not written");
 }
 
+/* LI R0, 5 must not change R0, and CMP 3 with 5 must set N (negative) and C (borrow). */
 static void test_r0_stays_zero(void)
 {
     static const char *const words[] = {
@@ -169,6 +182,9 @@ static void test_r0_stays_zero(void)
     CHECK(cpu.flags.n == 1 && cpu.flags.z == 0 && cpu.flags.c == 1, "flags after 3 - 5");
 }
 
+/* Every branch condition with 4 pairs of numbers, negatives too.
+ * We build a tiny program for each case: if the branch jumps, it skips
+ * the HALT at 0x04 and sets R3 = 1. So R3 = 1 means "the branch was taken". */
 static void test_branches(void)
 {
     /* for each pair a, b: which of BEQ BNE BLT BGE BGT BLE (conditions 1..6) jump */
@@ -211,6 +227,8 @@ static void test_branches(void)
     }
 }
 
+/* PUSH 11, CALL a function, RET back, POP: we must get 11 back and SP
+ * must end where it started (0x40). This is the same pattern factorial uses. */
 static void test_stack(void)
 {
     static const char *const words[] = {
@@ -229,6 +247,7 @@ static void test_stack(void)
     CHECK(regfile_read(&cpu.regs, SP) == 0x40, "SP ended at %X", regfile_read(&cpu.regs, SP));
 }
 
+/* Our own string helpers: binary, hex and ASCII must come out right. */
 static void test_text_binary_and_ascii(void)
 {
     char ascii[3];
@@ -254,6 +273,7 @@ static void test_text_binary_and_ascii(void)
     CHECK(text_equal(t.s, "-12 1650"), "text_int/text_hex gave %s", t.s);
 }
 
+/* Run every test, print "ok" or "FAILED" for each, then the totals. */
 int main(void)
 {
     static const struct { const char *name; void (*run)(void); } tests[] = {

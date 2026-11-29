@@ -9,6 +9,10 @@
 
 static int checks = 0, failures = 0;
 
+/* CHECK(something that should be true, message). If it is false we print
+ * the file, the line and the message, and count a failure. Example:
+ *     CHECK(run.output == 24, "printed %d", run.output);
+ * prints "FAIL tests/...: printed 23" if the answer was ever wrong. */
 #define CHECK(cond, ...)                                              \
     do {                                                              \
         checks++;                                                     \
@@ -20,7 +24,7 @@ static int checks = 0, failures = 0;
         }                                                             \
     } while (0)
 
-static Run run;
+static Run run;     /* one run of factorial(4), shared by all the tests */
 
 /* Every word we wrote by hand: 16 bits, and it decodes back to our assembly. */
 static void test_binary_matches_assembly(void)
@@ -59,7 +63,10 @@ static void test_loading(void)
         CHECK(s->mem[i] == 0, "0x%02X is not empty after loading", i);
 }
 
-/* One snapshot for each call: factorial(4), (3), (2), (1), each with a 2-word frame. */
+/* One snapshot for each call: factorial(4), (3), (2), (1), each with a 2-word frame.
+ * So call 1 has k = 4 and SP = 0x100 - 2 = 0xFE, call 2 has k = 3 and
+ * SP = 0xFC, and so on. Call 1 returns to main (0x03), the others return
+ * into factorial, right after its CALL (0x10). */
 static void test_calls(void)
 {
     int i, calls = 0;
@@ -97,6 +104,7 @@ static void test_end(void)
     CHECK(run.step_count == 46, "%d instructions", run.step_count);
 }
 
+/* Run factorial once, then every test looks at that same run. */
 int main(void)
 {
     static const struct {

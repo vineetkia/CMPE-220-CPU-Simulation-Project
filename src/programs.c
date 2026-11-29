@@ -85,6 +85,14 @@ static const ProgramWord ADD_WORDS[] = {
  *
  *     while (b > 0) { result = result + a; b = b - 1; }      with a = 5, b = 3
  *
+ * How the C turned into assembly:
+ *   - variables a, b, result live in memory (0x0C, 0x0D, 0x0E)
+ *   - in the loop we keep them in registers: R1 = a, R2 = b, R3 = result
+ *   - "while (b > 0)" became CMP R2, R0 (R0 is always 0) and BLE done,
+ *     so we leave the loop when b <= 0, the opposite of the C condition
+ *   - the closing "}" became JMP loop, back to the CMP
+ * The loop runs 3 times: result = 5, 10, 15, and b = 2, 1, 0.
+ *
  * How we encoded "BLE done" (done is address 0x0A):
  *     BLE = opcode 1011 with condition 0110, format B:  op | cond | addr8
  *     1011 | 0110 | 00001010 (0x0A)
@@ -108,6 +116,10 @@ static const ProgramWord MULTIPLY_WORDS[] = {
     { "0000000000000000",      "result = 0",        "int result = 0;" },          /* 0x0E */
 };
 
+/* The list of programs that "./spartan run" knows. In each entry:
+ * name, title, the file we wrote, 1 if it was written in C, its source,
+ * its words, how many words, how many of them are instructions (the rest
+ * is data), and the names of addresses for the printout. */
 const HandProgram PROGRAMS[] = {
     {
         "add", "Add two numbers", "programs/add.asm", 0, ADD_ASM_SOURCE,
@@ -122,6 +134,7 @@ const HandProgram PROGRAMS[] = {
 };
 const int PROGRAM_COUNT = sizeof PROGRAMS / sizeof PROGRAMS[0];
 
+/* "multiply" -> the multiply entry above. NULL if there is no such program. */
 const HandProgram *find_program(const char *name)
 {
     int i;
@@ -131,7 +144,9 @@ const HandProgram *find_program(const char *name)
     return 0;
 }
 
-/* "0111 001 000000101" -> 0x7205. Spaces are only there to make the fields readable. */
+/* "0111 001 000000101" -> 0x7205. Spaces are only there to make the fields readable.
+ * Each '0' or '1' shifts the value left by one bit and adds that bit:
+ * "101" -> 1 -> 10 -> 101 = 5. */
 uint16_t bin(const char *bits)
 {
     unsigned value = 0;
@@ -143,6 +158,9 @@ uint16_t bin(const char *bits)
     return (uint16_t)(value & WORD_MASK);
 }
 
+/* Put the program into RAM by hand: word 0 goes to address 0x00, word 1 to
+ * 0x01 ... The data words come right after the code (add: a = 5 at 0x06).
+ * PC starts at 0x00, so the first fetch gets the first instruction. */
 void put_in_ram(Memory *ram, const HandProgram *program)
 {
     int addr;

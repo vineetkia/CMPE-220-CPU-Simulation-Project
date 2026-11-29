@@ -15,6 +15,7 @@
 
 #include "display.h"
 
+/* A line of '=' and then a title, to split the output into steps. */
 static void heading(const char *title)
 {
     int i;
@@ -32,12 +33,15 @@ static const char *bits_of(unsigned value, int n, Text *t)
     return t->s;
 }
 
-/* A printable byte stays as it is, anything else becomes '.'. */
+/* A printable byte stays as it is, anything else becomes '.'.
+ * Printable ASCII is 0x20 (space) to 0x7E (~). Example: 0x41 -> 'A', 0x05 -> '.' */
 static char printable(unsigned byte)
 {
     return (byte >= 0x20 && byte < 0x7F) ? (char)byte : '.';
 }
 
+/* A 16-bit word is two bytes, so it shows as two ASCII characters.
+ * Example: 0x4142 -> "AB".  0x0005 -> ".." (neither byte is printable). */
 void word_ascii(uint16_t word, char out[3])
 {
     out[0] = printable((word >> 8) & 0xFF);
@@ -55,6 +59,8 @@ void value_ascii(unsigned value, int bits, char out[3])
     }
 }
 
+/* The last column of the RAM dump. Code words are turned back into assembly
+ * (0x1650 -> "ADD R3, R1, R2"), data words show their name ("a = 5"). */
 void text_content(Text *t, const HandProgram *prog, int addr, uint16_t word)
 {
     int i;
@@ -75,6 +81,9 @@ void text_content(Text *t, const HandProgram *prog, int addr, uint16_t word)
     text_uint(t, word);
 }
 
+/* One row per RAM word, for example:
+ *    >  0x02  0001011001010000  1650  .P     ADD R3, R1, R2
+ * mark, address, binary, hex, ASCII, what the word means. */
 void print_ram(const HandProgram *prog, const uint16_t *mem, int pc, const char *written)
 {
     int addr;
@@ -93,6 +102,8 @@ void print_ram(const HandProgram *prog, const uint16_t *mem, int pc, const char 
     }
 }
 
+/* Steps 1 to 3 of the output: the program we wrote, our hand translation
+ * (line by line, with the binary split into fields), and RAM before we start. */
 void print_program(const HandProgram *prog, const CPU *cpu)
 {
     int addr, line;
@@ -147,6 +158,9 @@ static void print_register(const char *name, unsigned value, int bits)
     printf("    %-5s %-16s  %-6s  %-7u  %s\n", name, bits_of(value, bits, &b), hex.s, value, ascii);
 }
 
+/* Step 4, once per instruction: the 3 clock ticks (what fetch, decode and
+ * execute did), then the registers, flags, ALU, and the whole RAM block.
+ * Everything comes from rec, the snapshot cpu_step() took. */
 void print_step(const HandProgram *prog, const StepRecord *rec)
 {
     Text b1, b2, b3;
