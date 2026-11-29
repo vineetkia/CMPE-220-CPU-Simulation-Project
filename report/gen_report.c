@@ -19,9 +19,7 @@
 
 #define LARROW "$\\leftarrow$"
 
-/* ===================================================================== */
-/* Printing helpers                                                       */
-/* ===================================================================== */
+/* ----- printing helpers ----- */
 
 /* Print text with the special LaTeX characters escaped. */
 static void print_tex(const char *s)
@@ -91,9 +89,7 @@ static void print_ascii(unsigned value, int bits)
     putchar(']');
 }
 
-/* ===================================================================== */
-/* Instruction set tables                                                 */
-/* ===================================================================== */
+/* ----- instruction set tables ----- */
 
 static const struct {
     const char *name, *pattern, *format, *what, *flags;
@@ -192,11 +188,9 @@ static void formats(void)
     }
 }
 
-/* ===================================================================== */
-/* One program: hand translation, RAM, trace                              */
-/* ===================================================================== */
+/* ----- one program: hand translation, RAM, trace ----- */
 
-/* Address, C line, our assembly, our binary, hex. */
+/* Address, C line (or comment, for add), our assembly, our binary, hex. */
 static void translation_table(const HandProgram *prog)
 {
     int addr;
@@ -212,7 +206,7 @@ static void translation_table(const HandProgram *prog)
         else
             text_bin(&fields, word, 16);
         printf("%s\\texttt{%02X} & \\texttt{", addr < prog->code_count ? "" : "\\rowcolor{datac}", addr);
-        print_tex(w->c_line);
+        print_tex(w->note);
         printf("} & \\texttt{");
         print_tex(w->assembly);
         printf("} & \\texttt{%s} & \\texttt{%04X}\\\\\n", fields.s, word);

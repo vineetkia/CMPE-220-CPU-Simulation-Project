@@ -75,6 +75,10 @@
   commentstyle=\color{dim}\itshape, numbers=left, numberstyle=\tiny\color{dim}, frame=single,
   rulecolor=\color{frame!40}, backgroundcolor=\color{fld}, xleftmargin=1.5em, framexleftmargin=1.5em,
   columns=fullflexible, keepspaces=true}
+\lstdefinestyle{asmsrc}{basicstyle=\ttfamily\small, comment=[l];, morecomment=[l];,
+  commentstyle=\color{dim}\itshape, numbers=left, numberstyle=\tiny\color{dim}, frame=single,
+  rulecolor=\color{frame!40}, backgroundcolor=\color{fld}, xleftmargin=1.5em, framexleftmargin=1.5em,
+  columns=fullflexible, keepspaces=true}
 
 % ---------- one step of a trace ----------
 \tcbset{stepbox/.style={width=0.497\textwidth, nobeforeafter, box align=top,
@@ -129,8 +133,8 @@
 2 & The CPU in our C program & \pageref{sec:struct}\\
 3 & Instruction set (ISA) & \pageref{sec:isa}\\
 4 & How to run & \pageref{sec:run}\\
-5 & Program 1: add two numbers & \pageref{sec:add}\\
-6 & Program 2: multiply two numbers using only ADD & \pageref{sec:mul}\\
+5 & Program 1: add two numbers (written in assembly) & \pageref{sec:add}\\
+6 & Program 2: multiply two numbers using only ADD (written in C) & \pageref{sec:mul}\\
 7 & Results & \pageref{sec:results}\\
 8 & Who did what & \pageref{sec:team}\\
 \bottomrule
@@ -427,40 +431,43 @@ Command & What you get \\
 
 \begin{figurehere}
 \begin{tikzpicture}[>=Stealth, font=\sffamily\small,
-  st/.style={draw=frame, thick, fill=boxc, rounded corners=3pt, minimum width=2.35cm, minimum height=1.0cm, align=center}]
-\node[st] (c) at (0,0) {\textbf{C program}\\\scriptsize \texttt{programs/*.c}};
+  st/.style={draw=frame, thick, fill=boxc, rounded corners=3pt, minimum width=1.9cm, minimum height=1.0cm, align=center},
+  lb/.style={above, font=\scriptsize, align=center, inner sep=1pt}]
+\node[st] (c) at (0,0) {\textbf{C program}\\\scriptsize \texttt{multiply.c}};
 \node[st] (a) at (2.95,0) {\textbf{Assembly}\\\scriptsize our ISA};
 \node[st] (b) at (5.9,0) {\textbf{Binary}\\\scriptsize 16-bit words};
 \node[st] (r) at (8.85,0) {\textbf{RAM}\\\scriptsize from 0x00};
 \node[st] (p) at (11.8,0) {\textbf{CPU}\\\scriptsize F, D, E};
 \node[st] (o) at (14.75,0) {\textbf{Output}};
-\draw[->, thick] (c) -- node[above, font=\scriptsize]{by hand} (a);
-\draw[->, thick] (a) -- node[above, font=\scriptsize]{by hand} (b);
-\draw[->, thick] (b) -- node[above, font=\scriptsize]{by hand} (r);
+\node[font=\scriptsize, align=center] (w) at (2.95,1.45) {\texttt{add.asm}: written\\directly in assembly};
+\draw[->, thick] (w) -- (a);
+\draw[->, thick] (c) -- node[lb]{by\\hand} (a);
+\draw[->, thick] (a) -- node[lb]{by\\hand} (b);
+\draw[->, thick] (b) -- node[lb]{by\\hand} (r);
 \draw[->, thick] (r) -- (p);
 \draw[->, thick] (p) -- (o);
 \end{tikzpicture}
-\caption{Our process for each program. The binary is in \texttt{src/programs.c}.}
+\caption{Our process. Program 1 starts in assembly, program 2 starts in C. The binary is in \texttt{src/programs.c}.}
 \label{fig:process}
 \end{figurehere}
 
 % =====================================================================
 \clearpage
-\section{Program 1: Add Two Numbers}\label{sec:add}
+\section{Program 1: Add Two Numbers (Written in Assembly)}\label{sec:add}
 
 \begin{figurehere}
-\captionof{figure}{\texttt{programs/add.c}}
+\captionof{figure}{\texttt{programs/add.asm}: written directly in our assembly, no C}
 \label{fig:addc}
-\input{generated/add_c.tex}
+\input{generated/add_asm.tex}
 \end{figurehere}
 
 \begin{tablehere}
-\caption{add.c translated by hand: C line, our assembly, our binary. Shaded rows are data.}
+\caption{add.asm turned into binary by hand: comment, our assembly, our binary. Shaded rows are data.}
 \label{tab:addtrans}
 \small
 \begin{tabular}{@{}lllll@{}}
 \toprule
-Addr & C line & Assembly & Binary (fields) & Hex\\
+Addr & Comment & Assembly & Binary (fields) & Hex\\
 \midrule
 \rawinput generated/add_translate.tex
 \bottomrule
@@ -482,14 +489,14 @@ Addr & C line & Assembly & Binary (fields) & Hex\\
 
 \clearpage
 \subsection{Program 1: fetch, decode, execute}
-\captionof{figure}{add.c: CPU and RAM after every instruction (\addSteps{} instructions, \addTicks{} clock ticks)}
+\captionof{figure}{add.asm: CPU and RAM after every instruction (\addSteps{} instructions, \addTicks{} clock ticks)}
 \label{fig:addtrace}
 \legend
 \input{generated/add_trace.tex}
 
 % =====================================================================
 \clearpage
-\section{Program 2: Multiply Two Numbers Using Only ADD}\label{sec:mul}
+\section{Program 2: Multiply Two Numbers Using Only ADD (Written in C)}\label{sec:mul}
 
 \begin{figurehere}
 \captionof{figure}{\texttt{programs/multiply.c}}
@@ -542,7 +549,7 @@ Addr & C line & Assembly & Binary (fields) & Hex\\
 \toprule
 Program & Works out & Expected & Our output & Instructions & Clock ticks\\
 \midrule
-1: \texttt{add.c} & 5 + 7 & 12 & \textbf{\addOut} & \addSteps & \addTicks \\
+1: \texttt{add.asm} & 5 + 7 & 12 & \textbf{\addOut} & \addSteps & \addTicks \\
 2: \texttt{multiply.c} & 5 $\times$ 3 with ADD only & 15 & \textbf{\mulOut} & \mulSteps & \mulTicks \\
 \bottomrule
 \end{tabular}

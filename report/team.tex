@@ -14,11 +14,12 @@
     (\texttt{src/isa.c}). Wrote the CPU parts in \texttt{src/components.c} (registers, ALU and
     flags, buses, RAM, clock, control unit) and the fetch, decode, execute cycle in \texttt{src/cpu.c}. \\ \midrule
   Sakshat Nandkumar Patil &
-    Translated both C programs by hand into our assembly and then into binary
-    (\texttt{src/programs.c}). Wrote the trace printer that shows the CPU and RAM in binary,
+    Translated \texttt{multiply.c} by hand into our assembly, and turned both programs
+    into binary (\texttt{src/programs.c}). Wrote the trace printer that shows the CPU and RAM in binary,
     hex and ASCII (\texttt{src/display.c}) and the tests (\texttt{tests/test\_spartan.c}). \\ \midrule
   Aishwarya Madhave &
-    Wrote the two C programs (\texttt{programs/add.c}, \texttt{programs/multiply.c}).
+    Wrote the two example programs: \texttt{programs/add.asm} directly in our assembly and
+    \texttt{programs/multiply.c} in C.
     Drew the CPU, bus and RAM diagram (Figure~\ref{fig:cpu}). Put together this report and the
     program that makes its tables (\texttt{report/gen\_report.c}). \\
 }
