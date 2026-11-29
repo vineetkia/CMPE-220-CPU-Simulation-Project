@@ -47,3 +47,53 @@ const DataWord DATA[] = {
 };
 const int DATA_COUNT = (int)(sizeof DATA / sizeof DATA[0]);
 
+static void add_symbol(SymbolTable *symbols, const char *name, int value)
+{
+    Symbol *s = &symbols->items[symbols->count++];
+    int i;
+
+    for (i = 0; name[i] && i < MAX_NAME - 1; i++)
+        s->name[i] = name[i];
+    s->name[i] = '\0';
+    s->value = value;
+}
+
+void make_symbols(SymbolTable *symbols)
+{
+    symbols->count = 0;
+    add_symbol(symbols, "main", ADDR_MAIN);
+    add_symbol(symbols, "factorial", ADDR_FACTORIAL);
+    add_symbol(symbols, "recurse", ADDR_RECURSE);
+    add_symbol(symbols, "n", ADDR_N);
+    add_symbol(symbols, "result", ADDR_RESULT);
+}
+
+void load_program(CPU *cpu)
+{
+    int i;
+
+    cpu_init(cpu);
+    for (i = 0; i < CODE_COUNT; i++)        /* 1. text */
+        cpu->memory.words[TEXT_START + i] = bin(CODE[i].bits);
+    for (i = 0; i < DATA_COUNT; i++)        /* 2. data */
+        cpu->memory.words[DATA_START + i] = bin(DATA[i].bits);
+                                            /* 3. heap: left empty */
+    regfile_write(&cpu->regs, SP, STACK_TOP);   /* 4. stack: empty, SP at the top */
+    register_load(&cpu->pc, TEXT_START);        /* 5. start at main */
+}
+
+const char *function_at(int addr)
+{
+    return addr < ADDR_FACTORIAL ? "main" : "factorial";
+}
+
+const char *segment_of(int addr)
+{
+    if (addr <= TEXT_END)
+        return "TEXT";
+    if (addr <= DATA_END)
+        return "DATA";
+    if (addr <= HEAP_END)
+        return "HEAP";
+    return "STACK";
+}
