@@ -336,7 +336,7 @@ SPARTAN-16: program layout and execution of factorial(4)
 ========================================================================
  END OF THE PROGRAM (after HALT)
 ========================================================================
-  PC = 0x07 (stopped)   SP = 0x100   R1 = 4   R2 = 24   R3 = 1
+  PC = 0x07 (one past HALT at 0x06)   SP = 0x100   R1 = 4   R2 = 24   R3 = 1
 
   STACK  0xA0-0xFF, grows down              SP = 0x100
     empty again (SP = 0x100). The old words below are still in RAM,

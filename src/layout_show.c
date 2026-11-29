@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include "layout_show.h"
 
+/* A line of 72 '=' characters, to separate the sections. */
 static void line(char c)
 {
     int i;
@@ -25,6 +26,7 @@ static const char *bits16(unsigned value, Text *t)
     return t->s;
 }
 
+/* SP in hex. It needs 3 digits when the stack is empty: 0x100. */
 static const char *sp_text(int sp, Text *t)
 {
     text_clear(t);
@@ -33,6 +35,7 @@ static const char *sp_text(int sp, Text *t)
     return t->s;
 }
 
+/* One memory row: "*0xFD  0000000000000011  0003      3  k = 3 (argument)" */
 static void row(int addr, unsigned word, int changed, const char *what, const char *after)
 {
     Text b;
@@ -40,11 +43,14 @@ static void row(int addr, unsigned word, int changed, const char *what, const ch
            bits16(word, &b), word, to_signed16((int)word), what, after);
 }
 
+/* 1 if this word is different from the last picture, so we mark it with "*". */
 static int changed(const Snapshot *snap, const Snapshot *prev, int addr)
 {
     return prev && prev->mem[addr] != snap->mem[addr];
 }
 
+/* The executable before it is loaded: every instruction with its binary
+ * (spaces between the fields), hex, assembly and a comment, then the data. */
 void show_program(void)
 {
     int i;
@@ -75,6 +81,9 @@ void show_program(void)
     printf("\n");
 }
 
+/* Is addr the top word of a stack frame? A frame is 2 words: k, and right
+ * below it the return address that CALL pushed. If yes, return k, else -1.
+ * Example, call 2: 0xFD holds k = 3 and 0xFC its return address -> 3. */
 int frame_k(const Snapshot *snap, int addr)
 {
     /* a frame is the argument k with the return address right below it */
@@ -84,6 +93,9 @@ int frame_k(const Snapshot *snap, int addr)
     return -1;
 }
 
+/* The "what it is" text for a stack word, like "k = 3 (argument)" or
+ * "return to 0x10 in factorial". Words below SP were already popped, so
+ * at the end we write "popped (was k = 3)": still in RAM, but not in use. */
 void stack_note(Text *t, const Snapshot *snap, int addr)
 {
     if (addr < snap->sp)
@@ -114,6 +126,8 @@ static int lowest_written(const Snapshot *snap)
     return low;
 }
 
+/* The stack, top of RAM first (0xFF), down to the lowest word ever used.
+ * Each frame gets a "| frame of factorial(k)" marker on the right. */
 static void show_stack(const Snapshot *snap, const Snapshot *prev)
 {
     int addr, low = lowest_written(snap);
@@ -151,12 +165,14 @@ static void show_stack(const Snapshot *snap, const Snapshot *prev)
     printf("    0x%02X-0x%02X free\n", STACK_START, low - 1);
 }
 
+/* The heap is only used by malloc, and factorial never calls malloc. */
 static void show_heap(void)
 {
     printf("  HEAP   0x%02X-0x%02X, grows up\n", HEAP_START, HEAP_END);
     printf("    empty (our program never asks for heap memory, there is no malloc)\n");
 }
 
+/* The global variables: n at 0x40 and result at 0x41. */
 static void show_data(const Snapshot *snap, const Snapshot *prev)
 {
     int i;
@@ -168,6 +184,8 @@ static void show_data(const Snapshot *snap, const Snapshot *prev)
     printf("    0x%02X-0x%02X free\n", DATA_START + DATA_COUNT, DATA_END);
 }
 
+/* The code. It is the same in every picture, because a program never
+ * writes over its own instructions. "<- PC (next)" marks what runs next. */
 static void show_text(const Run *run, const Snapshot *snap, const Snapshot *prev)
 {
     int i;
@@ -192,6 +210,8 @@ static void show_text(const Run *run, const Snapshot *snap, const Snapshot *prev
     printf("    0x%02X-0x%02X free\n", TEXT_START + CODE_COUNT, TEXT_END);
 }
 
+/* One full memory picture: a title, PC, SP and R1..R3, then the four
+ * segments from the top of RAM down: stack, heap, data, text. */
 void show_snapshot(const Run *run, const Snapshot *snap, const Snapshot *prev)
 {
     Text s;
@@ -205,7 +225,8 @@ void show_snapshot(const Run *run, const Snapshot *snap, const Snapshot *prev)
         printf(" END OF THE PROGRAM (after HALT)\n");
     line('=');
     printf("  PC = 0x%02X%s   SP = %s   R1 = %d   R2 = %d   R3 = %d\n\n", snap->pc,
-           snap->kind == SNAP_END ? " (stopped)" : "",
+           /* fetch moved PC past HALT (0x06), so PC ends at 0x07 */
+           snap->kind == SNAP_END ? " (one past HALT at 0x06)" : "",
            sp_text(snap->sp, &s), to_signed16(snap->regs[1]), to_signed16(snap->regs[2]),
            to_signed16(snap->regs[3]));
     show_stack(snap, prev);
@@ -218,6 +239,8 @@ void show_snapshot(const Run *run, const Snapshot *snap, const Snapshot *prev)
     printf("\n");
 }
 
+/* The instructions that ran between two pictures, one line each, like
+ * "  9  0x0E  PUSH R1   SP <- 0xFD, M[0xFD] <- R1 = 3". */
 void show_steps(const Run *run, int from, int to)
 {
     int i;
@@ -233,6 +256,8 @@ void show_steps(const Run *run, int from, int to)
     printf("\n");
 }
 
+/* The way back up: the deepest call returns first.
+ * factorial(1) = 1, then 2 x 1 = 2, then 3 x 2 = 6, then 4 x 6 = 24. */
 void show_returns(const Run *run)
 {
     int i;

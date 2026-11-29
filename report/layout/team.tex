@@ -13,15 +13,15 @@
 \newcommand{\teamcontributions}{%
   Vineet Kumar &
     Set up the four memory segments and wrote the loader that puts the text and data into RAM
-    and sets SP and PC (\texttt{src/program.c}). Checked that CALL, RET, PUSH, POP and the
+    and sets SP and PC (\texttt{src/layout.c}). Checked that CALL, RET, PUSH, POP and the
     \texttt{[SP+1]} addressing in our CPU work for recursion (\texttt{src/cpu.c}). \\ \midrule
   Sakshat Nandkumar Patil &
     Translated \texttt{factorial.c} by hand into our assembly and chose how the argument and the
     answer are passed (argument on the stack, answer in R2). Encoded all 20 instructions in binary
-    (\texttt{src/program.c}) and wrote the tests (\texttt{tests/test\_layout.c}). \\ \midrule
+    (\texttt{src/layout.c}) and wrote the tests (\texttt{tests/test\_layout.c}). \\ \midrule
   Aishwarya Madhave &
     Wrote \texttt{programs/factorial.c}, the code that runs it and takes a memory picture at each
-    call (\texttt{src/run.c}), and the printer for the four segments (\texttt{src/show.c}).
+    call (\texttt{src/layout\_run.c}), and the printer for the four segments (\texttt{src/layout\_show.c}).
     Drew the diagrams and put together this report and the program that makes its tables
-    (\texttt{report/gen\_report.c}). \\
+    (\texttt{report/layout/gen\_report.c}). \\
 }
