@@ -1,0 +1,406 @@
+% Program Layout & Execution report.
+% Build it from the top folder with:  make report
+\documentclass[10pt]{article}
+\usepackage[letterpaper, margin=0.75in, top=0.7in, bottom=0.8in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc, decorations.pathreplacing}
+\usepackage{booktabs, tabularx, array}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{listings}
+\usepackage{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+\input{generated/numbers.tex}
+\input{team.tex}
+
+% ---------- colors ----------
+\definecolor{frame}{HTML}{1F3A5F}
+\definecolor{fld}{HTML}{F4F6F9}
+\definecolor{dim}{HTML}{7A8794}
+\definecolor{wrt}{HTML}{C0392B}
+\definecolor{pcc}{HTML}{9BE39B}
+\definecolor{textc}{HTML}{F4F6F9}
+\definecolor{datac}{HTML}{DCEBFA}
+\definecolor{heapc}{HTML}{CDEBC8}
+\definecolor{stackc}{HTML}{FFE08A}
+% one color per stack frame: factorial(4), (3), (2), (1)
+\definecolor{fr4}{HTML}{FFF0C2}
+\definecolor{fr3}{HTML}{FDE2D2}
+\definecolor{fr2}{HTML}{E8E0F7}
+\definecolor{fr1}{HTML}{D9F2E6}
+
+\newcommand{\chg}[1]{\textcolor{wrt}{\textbf{#1}}}
+
+% figures and tables stay where we put them (no floating)
+\makeatletter
+\newenvironment{tablehere}{\par\vspace{6pt}\noindent\begin{minipage}{\linewidth}\centering\def\@captype{table}}{\end{minipage}\par\vspace{6pt}}
+\newenvironment{figurehere}{\par\vspace{6pt}\noindent\begin{minipage}{\linewidth}\centering\def\@captype{figure}}{\end{minipage}\par\vspace{6pt}}
+% table rows are read with the plain TeX \input so \bottomrule can follow them
+\let\rawinput\@@input
+\makeatother
+
+% ---------- page numbers like 03/12 ----------
+\makeatletter
+\newcommand{\twodigit}[1]{\ifnum#1<10 0\fi\number#1}
+\providecommand{\lastpage}{0}
+\AtEndDocument{\clearpage\immediate\write\@auxout{\gdef\string\lastpage{\the\numexpr\value{page}-1\relax}}}
+\makeatother
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyhead[L]{\sffamily\small Program Layout \& Execution}
+\fancyhead[R]{\sffamily\small CMPE 220}
+\fancyfoot[C]{\sffamily\small \twodigit{\value{page}}/\twodigit{\lastpage}}
+\fancypagestyle{plain}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}%
+  \fancyfoot[C]{\sffamily\small \twodigit{\value{page}}/\twodigit{\lastpage}}}
+
+% ---------- headings and captions ----------
+\titleformat{\section}{\sffamily\Large\bfseries\color{frame}}{\thesection}{0.6em}{}[{\color{frame}\titlerule}]
+\titlespacing*{\section}{0pt}{8pt}{6pt}
+\captionsetup{font={small,sf}, labelfont=bf, skip=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+
+\lstdefinestyle{csrc}{language=C, basicstyle=\ttfamily\small, keywordstyle=\color{frame}\bfseries,
+  commentstyle=\color{dim}\itshape, numbers=left, numberstyle=\tiny\color{dim}, frame=single,
+  rulecolor=\color{frame!40}, backgroundcolor=\color{fld}, xleftmargin=1.5em, framexleftmargin=1.5em,
+  columns=fullflexible, keepspaces=true}
+
+% one memory segment in a picture of memory
+\tcbset{segbox/.style={colframe=frame!75, coltitle=white, fonttitle=\sffamily\scriptsize\bfseries,
+  fontupper=\ttfamily\scriptsize, boxrule=0.4pt, arc=1pt, left=3pt, right=3pt, top=1pt, bottom=1pt,
+  toptitle=0.5pt, bottomtitle=0.5pt, before skip=0pt, after skip=3pt}}
+
+% the key under every picture of memory
+\newcommand{\memkey}{%
+  {\small\sffamily
+  \colorbox{pcc}{\strut next instruction (PC)}\;
+  \chg{red} = changed since the last picture\;
+  \colorbox{fr4}{\strut factorial(4)}\colorbox{fr3}{\strut (3)}\colorbox{fr2}{\strut (2)}\colorbox{fr1}{\strut (1)} = stack frames}}
+
+\begin{document}
+
+% =====================================================================
+\begin{titlepage}
+\thispagestyle{plain}
+\centering
+\vspace*{1.2in}
+{\sffamily\bfseries\color{frame}\fontsize{32}{40}\selectfont Program Layout \& Execution\par}
+\vspace{10pt}
+{\sffamily\Large factorial(4) on our SPARTAN-16 CPU\par}
+\vspace{18pt}
+{\color{frame}\rule{0.6\textwidth}{1pt}\par}
+\vspace{18pt}
+{\large CMPE 220\par}
+\vspace{14pt}
+{\normalsize Code: \url{https://github.com/vineetkia/CMPE-220-CPU-Simulation-Project}\par}
+\vspace{0.9in}
+{\sffamily\large\bfseries Team Members\par}
+\vspace{8pt}
+{\large \teamnames\par}
+\vfill
+{\large \today\par}
+\vspace{0.4in}
+\end{titlepage}
+\setcounter{page}{2}
+
+% =====================================================================
+\section*{Contents}
+\begin{tabularx}{\textwidth}{@{}lX r@{}}
+\toprule
+1 & The program in C & \pageref{sec:c}\\
+2 & The four segments & \pageref{sec:layout}\\
+3 & Our executable, in binary & \pageref{sec:binary}\\
+4 & Loading it into memory & \pageref{sec:load}\\
+5 & How a call uses the stack & \pageref{sec:frame}\\
+6 & Memory at each recursive call & \pageref{sec:calls}\\
+7 & On the way back & \pageref{sec:back}\\
+8 & Memory at the end & \pageref{sec:end}\\
+9 & How to run & \pageref{sec:run}\\
+10 & Who did what & \pageref{sec:team}\\
+\bottomrule
+\end{tabularx}
+
+\begin{tablehere}
+\caption{The run in numbers}
+\label{tab:numbers}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Program & \texttt{factorial(4)}, recursive, called from \texttt{main} \\
+Answer & \textbf{\runOut} (the same as \texttt{factorial.c} built with \texttt{cc}) \\
+Instructions in the text segment & \codeWords{} (encoded in binary by hand) \\
+Instructions run & \runSteps \\
+Recursive calls & \runCalls: factorial(4), (3), (2), (1) \\
+Deepest stack & SP = \runDeepest{} (4 frames of 2 words) \\
+Machine & SPARTAN-16: 16-bit words, 256 words of RAM, R7 = SP \\
+\bottomrule
+\end{tabular}
+\end{tablehere}
+
+% =====================================================================
+\section{The program in C}\label{sec:c}
+A \texttt{main} function and one recursive function.
+
+\begin{figurehere}
+\lstinputlisting[style=csrc, firstline=7, firstnumber=1]{../../programs/factorial.c}
+\caption{\texttt{programs/factorial.c}}
+\label{fig:c}
+\end{figurehere}
+
+\begin{figurehere}
+\begin{tikzpicture}[call/.style={draw=frame, rounded corners=2pt, minimum width=2.6cm, minimum height=0.75cm,
+    font=\small\ttfamily}, >={Stealth[length=2mm]}]
+\node[call, fill=datac] (m) at (0,0) {main};
+\node[call, fill=fr4] (f4) at (3.3,0) {factorial(4)};
+\node[call, fill=fr3] (f3) at (6.6,0) {factorial(3)};
+\node[call, fill=fr2] (f2) at (9.9,0) {factorial(2)};
+\node[call, fill=fr1] (f1) at (13.2,0) {factorial(1)};
+\foreach \a/\b in {m/f4, f4/f3, f3/f2, f2/f1} \draw[->, thick, frame] (\a.north east) to[bend left=18] node[above, font=\scriptsize\sffamily] {call} (\b.north west);
+\draw[->, thick, wrt] (f1.south west) to[bend left=18] node[below, font=\scriptsize\ttfamily] {1} (f2.south east);
+\draw[->, thick, wrt] (f2.south west) to[bend left=18] node[below, font=\scriptsize\ttfamily] {2} (f3.south east);
+\draw[->, thick, wrt] (f3.south west) to[bend left=18] node[below, font=\scriptsize\ttfamily] {6} (f4.south east);
+\draw[->, thick, wrt] (f4.south west) to[bend left=18] node[below, font=\scriptsize\ttfamily] {24} (m.south east);
+\end{tikzpicture}
+\caption{The calls (blue, going right) and the answers coming back (red, going left)}
+\label{fig:calls}
+\end{figurehere}
+
+% =====================================================================
+\clearpage
+\section{The four segments}\label{sec:layout}
+
+\begin{figurehere}
+\begin{tikzpicture}[x=1cm, y=0.042cm, font=\small\sffamily,
+    seg/.style={draw=frame, thick}, used/.style={draw=frame, thick}, >={Stealth[length=2mm]}]
+% segments, bottom = address 0x00
+\fill[textc]  (0,0)   rectangle (4,64);
+\fill[datac]  (0,64)  rectangle (4,96);
+\fill[heapc!45]  (0,96)  rectangle (4,160);
+\fill[stackc!35] (0,160) rectangle (4,256);
+% the words we use
+\fill[frame!25] (0,0) rectangle (4,20);
+\fill[frame!25] (0,64) rectangle (4,66);
+\fill[fr4] (0,254) rectangle (4,256); \fill[fr3] (0,252) rectangle (4,254);
+\fill[fr2] (0,250) rectangle (4,252); \fill[fr1] (0,248) rectangle (4,250);
+\foreach \y in {0,64,96,160,256} \draw[seg] (0,\y) -- (4,\y);
+\draw[seg] (0,0) rectangle (4,256);
+% names
+\node[font=\sffamily\bfseries] at (2,42) {TEXT};
+\node[font=\scriptsize] at (2,32) {free};
+\node[font=\scriptsize] at (2,10) {20 instructions};
+\node[font=\sffamily\bfseries] at (2,84) {DATA};
+\node[font=\scriptsize] at (2,74) {n, result};
+\node[font=\sffamily\bfseries] at (2,134) {HEAP};
+\node[font=\scriptsize] at (2,122) {empty (no malloc)};
+\node[font=\sffamily\bfseries] at (2,215) {STACK};
+\node[font=\scriptsize] at (2,203) {free};
+\node[font=\scriptsize] at (2,238) {4 frames at the deepest};
+% addresses
+\foreach \y/\t in {0/0x00, 64/0x40, 96/0x60, 160/0xA0, 255/0xFF}
+  \node[anchor=east, font=\scriptsize\ttfamily] at (-0.05,\y) {\t};
+% growth
+\draw[->, very thick, frame] (4.4,250) -- (4.4,196) node[midway, right, align=left, font=\scriptsize] {grows down\\one frame per call};
+\draw[->, very thick, frame] (4.4,100) -- (4.4,150) node[midway, right, font=\scriptsize] {would grow up};
+\node[anchor=west, font=\scriptsize\ttfamily] at (4.2,262) {SP starts at 0x100};
+\node[anchor=west, font=\scriptsize\ttfamily] at (4.2,2) {$\leftarrow$ PC starts at 0x00};
+% what each holds
+\node[anchor=west, text width=6.2cm, font=\small] at (8,215) {\textbf{Stack}: one frame per call, holding the argument \texttt{k} and the return address. It grows down.};
+\node[anchor=west, text width=6.2cm, font=\small] at (8,128) {\textbf{Heap}: memory a program asks for while it runs (\texttt{malloc}). Ours never does, so it stays empty.};
+\node[anchor=west, text width=6.2cm, font=\small] at (8,80) {\textbf{Data}: global variables. \texttt{n = 4} and \texttt{result}.};
+\node[anchor=west, text width=6.2cm, font=\small] at (8,32) {\textbf{Text}: the instructions, in binary. They never change while the program runs.};
+\end{tikzpicture}
+\caption{Our RAM: 256 words of 16 bits, split into four segments}
+\label{fig:layout}
+\end{figurehere}
+
+% =====================================================================
+\clearpage
+\section{Our executable, in binary}\label{sec:binary}
+We translated each C line by hand into our assembly, then into 16 bits using our ISA table.
+
+\begin{tablehere}
+\caption{Text segment: our 20 instructions (spaces show the fields)}
+\label{tab:code}
+\footnotesize
+\begin{tabular}{@{}l>{\ttfamily}l>{\ttfamily}l>{\ttfamily}l l>{\ttfamily}l@{}}
+\toprule
+\textbf{Addr} & \textbf{\rmfamily Binary} & \textbf{\rmfamily Hex} & \textbf{\rmfamily Assembly} & \textbf{Comment} & \textbf{\rmfamily From the C line}\\
+\rawinput generated/code.tex
+\bottomrule
+\end{tabular}
+\end{tablehere}
+
+\begin{tablehere}
+\caption{Data segment: the global variables}
+\label{tab:data}
+\footnotesize
+\begin{tabular}{@{}l>{\ttfamily}l>{\ttfamily}l r >{\ttfamily}l >{\ttfamily}l@{}}
+\toprule
+\textbf{Addr} & \textbf{\rmfamily Binary} & \textbf{\rmfamily Hex} & \textbf{Value} & \textbf{\rmfamily Name} & \textbf{\rmfamily From the C line}\\
+\midrule
+\rawinput generated/data.tex
+\bottomrule
+\end{tabular}
+\end{tablehere}
+
+\begin{figurehere}
+\begin{tikzpicture}[f/.style={draw=frame, minimum height=0.7cm, font=\small\ttfamily, inner sep=2pt},
+    l/.style={font=\scriptsize\sffamily, below}]
+\node[f, fill=fld, minimum width=1.6cm] (op) at (0,0) {1000};
+\node[f, fill=white, minimum width=1.2cm, right=0pt of op] (r) {001};
+\node[f, fill=white, minimum width=0.5cm, right=0pt of r] (m) {1};
+\node[f, fill=white, minimum width=1.2cm, right=0pt of m] (rb) {111};
+\node[f, fill=white, minimum width=2cm, right=0pt of rb] (imm) {00001};
+\node[l] at (op.south) {LD}; \node[l] at (r.south) {R1}; \node[l] at (m.south) {mode};
+\node[l] at (rb.south) {SP (R7)}; \node[l] at (imm.south) {+1};
+\node[right=0.4cm of imm, font=\small] {= \texttt{83E1} = \texttt{LD R1, [SP+1]}: read \texttt{k} from the stack};
+\end{tikzpicture}
+\caption{One instruction, field by field. Mode 1 means the address is a register plus a small number}
+\label{fig:fields}
+\end{figurehere}
+
+% =====================================================================
+\clearpage
+\section{Loading it into memory}\label{sec:load}
+
+\begin{figurehere}
+\begin{tikzpicture}[box/.style={draw=frame, rounded corners=2pt, align=center, font=\small\sffamily, inner sep=4pt},
+    >={Stealth[length=2mm]}]
+\node[box, fill=fld, text width=3.6cm] (code) at (0,1.6) {\textbf{text}\\20 words of binary\\(\texttt{CODE[]} in \texttt{program.c})};
+\node[box, fill=datac, text width=3.6cm] (data) at (0,0) {\textbf{data}\\n = 4, result = 0\\(\texttt{DATA[]})};
+\node[box, fill=white, text width=2.6cm, minimum height=3cm] (ld) at (4.4,0.8) {\textbf{loader}\\\texttt{load\_program()}};
+\node[box, fill=stackc!35, text width=4.2cm, anchor=west] (s) at (7.4,2.4) {\textbf{STACK} empty, SP = 0x100};
+\node[box, fill=heapc!45, text width=4.2cm, anchor=west] (h) at (7.4,1.4) {\textbf{HEAP} empty};
+\node[box, fill=datac, text width=4.2cm, anchor=west] (d) at (7.4,0.4) {\textbf{DATA} at 0x40};
+\node[box, fill=fld, text width=4.2cm, anchor=west] (t) at (7.4,-0.6) {\textbf{TEXT} at 0x00, PC = 0x00};
+\draw[->, thick, frame] (code) -- (ld.west |- code);
+\draw[->, thick, frame] (data) -- (ld.west |- data);
+\draw[->, thick, frame] (ld.east |- s) -- node[above, font=\scriptsize] {4} (s);
+\draw[->, thick, frame] (ld.east |- h) -- node[above, font=\scriptsize] {3} (h);
+\draw[->, thick, frame] (ld.east |- d) -- node[above, font=\scriptsize] {2} (d);
+\draw[->, thick, frame] (ld.east |- t) -- node[above, font=\scriptsize] {1, 5} (t);
+\end{tikzpicture}
+\caption{The loader: 1 text to 0x00, 2 data to 0x40, 3 heap left empty, 4 SP = 0x100, 5 PC = 0x00}
+\label{fig:loader}
+\end{figurehere}
+
+\begin{figurehere}
+\input{generated/load.tex}
+\caption{Memory after loading, before the first instruction}
+\label{fig:load}
+\end{figurehere}
+
+% =====================================================================
+\clearpage
+\section{How a call uses the stack}\label{sec:frame}
+
+\begin{figurehere}
+\begin{tikzpicture}[w/.style={draw=frame, minimum width=3.6cm, minimum height=0.75cm, font=\small\ttfamily},
+    n/.style={font=\small\sffamily, anchor=west, text width=8.6cm}, >={Stealth[length=2mm]}]
+\node[w, fill=fr3] (k) at (0,0.75) {k};
+\node[w, fill=fr3] (ra) at (0,0) {return address};
+\node[font=\scriptsize\ttfamily, left=2pt of k] {SP+1};
+\node[font=\scriptsize\ttfamily, left=2pt of ra] {SP $\rightarrow$};
+\draw[decorate, decoration={brace, amplitude=5pt}, thick, frame] (1.95,1.12) -- (1.95,-0.37) node[midway, right=6pt, font=\small\sffamily] {one frame};
+\node[n] at (4.3,1.9)  {\textbf{1.} The caller does \texttt{PUSH R1}: the argument \texttt{k} goes on the stack.};
+\node[n] at (4.3,1.15) {\textbf{2.} \texttt{CALL factorial} pushes the return address and jumps.};
+\node[n] at (4.3,0.4)  {\textbf{3.} factorial reads \texttt{k} with \texttt{LD R1, [SP+1]}.};
+\node[n] at (4.3,-0.35) {\textbf{4.} It puts the answer in R2 and \texttt{RET} pops the return address into PC.};
+\node[n] at (4.3,-1.1) {\textbf{5.} The caller does \texttt{POP R1}, so the frame is gone.};
+\end{tikzpicture}
+\caption{A stack frame is two words. Each call adds one, so the stack grows by 2 words per call}
+\label{fig:frame}
+\end{figurehere}
+
+% =====================================================================
+\section{Memory at each recursive call}\label{sec:calls}
+Each picture is taken right after \texttt{CALL}, when the new frame is on the stack.
+\memkey
+
+\begin{figurehere}
+\input{generated/call1.tex}
+\caption{Call 1: main calls factorial(4). SP = 0xFE}
+\label{fig:call1}
+\end{figurehere}
+
+\clearpage
+\begin{figurehere}
+\input{generated/call2.tex}
+\caption{Call 2: factorial(4) calls factorial(3). SP = 0xFC}
+\label{fig:call2}
+\end{figurehere}
+
+\begin{figurehere}
+\input{generated/call3.tex}
+\caption{Call 3: factorial(3) calls factorial(2). SP = 0xFA}
+\label{fig:call3}
+\end{figurehere}
+
+\clearpage
+\begin{figurehere}
+\input{generated/call4.tex}
+\caption{Call 4: factorial(2) calls factorial(1). The deepest point, SP = 0xF8}
+\label{fig:call4}
+\end{figurehere}
+
+% =====================================================================
+\section{On the way back}\label{sec:back}
+factorial(1) returns without a call. Then each RET hands its answer back in R2.
+
+\begin{figurehere}
+\input{generated/returns.tex}
+\caption{The answers coming back, one RET at a time}
+\label{fig:returns}
+\end{figurehere}
+
+% =====================================================================
+\clearpage
+\section{Memory at the end}\label{sec:end}
+\memkey
+
+\begin{figurehere}
+\input{generated/end.tex}
+\caption{After HALT: \texttt{result} = \runOut{} and SP is back at 0x100. The grey words were popped}
+\label{fig:end}
+\end{figurehere}
+
+% =====================================================================
+\section{How to run}\label{sec:run}
+\begin{tablehere}
+\caption{Commands (the ReadMe has the full steps)}
+\label{tab:run}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\texttt{make} & builds \texttt{./spartan}, our CPU simulator from the CPU design project \\
+\texttt{./spartan layout} & runs factorial(4) and prints the four segments at load, at each call and at the end \\
+\texttt{./spartan layout -{}-quiet} & prints only the answer, 24 \\
+\texttt{make test} & runs our tests and checks the answer against \texttt{factorial.c} built with \texttt{cc} \\
+\bottomrule
+\end{tabular}
+\end{tablehere}
+
+% =====================================================================
+\clearpage
+\section{Who Did What}\label{sec:team}
+All three of us contributed equally to this project. Table~\ref{tab:team} shows the part
+each person led.
+
+\begin{tablehere}
+\caption{The part each team member led}
+\label{tab:team}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Member & Led \\
+\midrule
+\teamcontributions
+\bottomrule
+\end{tabularx}
+\end{tablehere}
+
+\end{document}

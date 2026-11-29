@@ -1,0 +1,26 @@
+\midrule
+\multicolumn{6}{@{}l}{\textbf{main:}}\\
+0x00 & 1000 001 0 01000000 & 8240 & LD R1, n & {\rmfamily R1 = n} & result = factorial(n);\\
+0x01 & 1110 001 0 00000000 & E200 & PUSH R1 & {\rmfamily pass n on the stack} & \\
+0x02 & 1100 0000 00000111 & C007 & CALL factorial & {\rmfamily R2 = factorial(n)} & \\
+0x03 & 1110 001 1 00000000 & E300 & POP R1 & {\rmfamily take n off the stack} & \\
+0x04 & 1001 010 0 01000001 & 9441 & ST R2, result & {\rmfamily result = R2} & \\
+0x05 & 1111 010 0 00000000 & F400 & OUT R2 & {\rmfamily print result} & printf("\%d\textbackslash{}n", result);\\
+0x06 & 0000 000000000000 & 0000 & HALT & {\rmfamily end of the program} & return 0;\\
+\midrule
+\multicolumn{6}{@{}l}{\textbf{factorial:}}\\
+0x07 & 1000 001 1 111 00001 & 83E1 & LD R1, [SP+1] & {\rmfamily R1 = k} & int factorial(int k)\\
+0x08 & 0111 011 000000001 & 7601 & LI R3, 1 & {\rmfamily R3 = 1} & if (k <= 1)\\
+0x09 & 1010 000 001 011 000 & A058 & CMP R1, R3 & {\rmfamily compare k with 1} & \\
+0x0A & 1011 0101 00001101 & B50D & BGT recurse & {\rmfamily k > 1: go to recurse} & \\
+0x0B & 0111 010 000000001 & 7401 & LI R2, 1 & {\rmfamily answer = 1} & return 1;\\
+0x0C & 1101 000000000000 & D000 & RET & {\rmfamily go back to the caller} & \\
+\midrule
+\multicolumn{6}{@{}l}{\textbf{recurse:}}\\
+0x0D & 0110 001 001 111111 & 627F & ADDI R1, R1, -1 & {\rmfamily R1 = k - 1} & return k * factorial(k - 1);\\
+0x0E & 1110 001 0 00000000 & E200 & PUSH R1 & {\rmfamily pass k - 1 on the stack} & \\
+0x0F & 1100 0000 00000111 & C007 & CALL factorial & {\rmfamily R2 = factorial(k - 1)} & \\
+0x10 & 1110 001 1 00000000 & E300 & POP R1 & {\rmfamily take k - 1 off the stack} & \\
+0x11 & 1000 001 1 111 00001 & 83E1 & LD R1, [SP+1] & {\rmfamily R1 = k again} & \\
+0x12 & 0011 010 001 010 000 & 3450 & MUL R2, R1, R2 & {\rmfamily answer = k * R2} & \\
+0x13 & 1101 000000000000 & D000 & RET & {\rmfamily go back to the caller} & \\

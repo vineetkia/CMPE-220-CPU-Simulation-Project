@@ -1,0 +1,56 @@
+\noindent\begin{minipage}[t]{0.435\textwidth}\vspace{0pt}
+\begin{tcolorbox}[segbox, colback=textc, title={TEXT\hfill 0x00 to 0x3F}]
+\begin{tabular}{@{}l l l@{}}
+\textbf{addr} & \textbf{binary} & \textbf{instruction}\\
+0x00 & 1000001001000000 & LD R1, n\\
+0x01 & 1110001000000000 & PUSH R1\\
+0x02 & 1100000000000111 & CALL factorial\\
+0x03 & 1110001100000000 & POP R1\\
+0x04 & 1001010001000001 & ST R2, result\\
+0x05 & 1111010000000000 & OUT R2\\
+0x06 & 0000000000000000 & HALT\\
+0x07 & 1000001111100001 & LD R1, [SP+1]\\
+0x08 & 0111011000000001 & LI R3, 1\\
+0x09 & 1010000001011000 & CMP R1, R3\\
+0x0A & 1011010100001101 & BGT recurse\\
+0x0B & 0111010000000001 & LI R2, 1\\
+0x0C & 1101000000000000 & RET\\
+0x0D & 0110001001111111 & ADDI R1, R1, -1\\
+0x0E & 1110001000000000 & PUSH R1\\
+0x0F & 1100000000000111 & CALL factorial\\
+0x10 & 1110001100000000 & POP R1\\
+0x11 & 1000001111100001 & LD R1, [SP+1]\\
+0x12 & 0011010001010000 & MUL R2, R1, R2\\
+0x13 & 1101000000000000 & RET\\
+\multicolumn{3}{@{}l}{\textcolor{dim}{0x14 to 0x3F free}}\\
+\end{tabular}
+\end{tcolorbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.555\textwidth}\vspace{0pt}
+\begin{tcolorbox}[segbox, colback=stackc!35, title={STACK\hfill 0xA0 to 0xFF, grows down \quad SP = 0x100}]
+{\rmfamily empty again (SP = 0x100). The old words are still in RAM but are no longer on the stack.}\\[2pt]
+\begin{tabular}{@{}l l r l l@{}}
+\textbf{addr} & \textbf{binary} & \textbf{val} & \textbf{what it is} & \\
+\rowcolor{white}\textcolor{dim}{0xFF} & \textcolor{dim}{0000000000000100} & \textcolor{dim}{4} & \textcolor{dim}{\textit{popped (was k = 4)}} & \\
+\rowcolor{white}\textcolor{dim}{0xFE} & \textcolor{dim}{0000000000000011} & \textcolor{dim}{3} & \textcolor{dim}{\textit{popped (was return to 0x03 in main)}} & \\
+\rowcolor{white}\textcolor{dim}{0xFD} & \textcolor{dim}{0000000000000011} & \textcolor{dim}{3} & \textcolor{dim}{\textit{popped (was k = 3)}} & \\
+\rowcolor{white}\textcolor{dim}{0xFC} & \textcolor{dim}{0000000000010000} & \textcolor{dim}{16} & \textcolor{dim}{\textit{popped (was return to 0x10 in factorial)}} & \\
+\rowcolor{white}\textcolor{dim}{0xFB} & \textcolor{dim}{0000000000000010} & \textcolor{dim}{2} & \textcolor{dim}{\textit{popped (was k = 2)}} & \\
+\rowcolor{white}\textcolor{dim}{0xFA} & \textcolor{dim}{0000000000010000} & \textcolor{dim}{16} & \textcolor{dim}{\textit{popped (was return to 0x10 in factorial)}} & \\
+\rowcolor{white}\textcolor{dim}{0xF9} & \textcolor{dim}{0000000000000001} & \textcolor{dim}{1} & \textcolor{dim}{\textit{popped (was k = 1)}} & \\
+\rowcolor{white}\textcolor{dim}{0xF8} & \textcolor{dim}{0000000000010000} & \textcolor{dim}{16} & \textcolor{dim}{\textit{popped (was return to 0x10 in factorial)}} & \\
+\multicolumn{5}{@{}l}{\textcolor{dim}{0xA0 to 0xF7 free}}\\
+\end{tabular}
+\end{tcolorbox}
+\begin{tcolorbox}[segbox, colback=heapc!35, title={HEAP\hfill 0x60 to 0x9F, grows up}]
+{\rmfamily empty: our program never asks for heap memory (no malloc)}
+\end{tcolorbox}
+\begin{tcolorbox}[segbox, colback=datac!45, title={DATA\hfill 0x40 to 0x5F}]
+\begin{tabular}{@{}l l r l@{}}
+\textbf{addr} & \textbf{binary} & \textbf{val} & \textbf{name}\\
+0x40 & 0000000000000100 & 4 & n\\
+\chg{0x41} & 0000000000011000 & \chg{24} & result\\
+\multicolumn{4}{@{}l}{\textcolor{dim}{0x42 to 0x5F free}}\\
+\end{tabular}
+\end{tcolorbox}
+\end{minipage}

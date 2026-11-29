@@ -1,0 +1,11 @@
+\begin{tikzpicture}[ret/.style={draw=frame, fill=fr4, rounded corners=2pt, minimum height=1.05cm, text width=2.1cm, align=center, font=\small\sffamily}, >={Stealth[length=2mm]}]
+\node[ret, fill=fr1] (r0) at (0*3.7, 0) {\textbf{factorial(1)}\\k = 1, so return 1};
+\node[ret, fill=fr2] (r1) at (1*3.7, 0) {\textbf{factorial(2)}\\2 $\times$ 1 = \textbf{2}};
+\draw[->, thick, frame] (r0) -- node[above, font=\scriptsize\ttfamily] {R2 = 1} (r1);
+\node[ret, fill=fr3] (r2) at (2*3.7, 0) {\textbf{factorial(3)}\\3 $\times$ 2 = \textbf{6}};
+\draw[->, thick, frame] (r1) -- node[above, font=\scriptsize\ttfamily] {R2 = 2} (r2);
+\node[ret, fill=fr4] (r3) at (3*3.7, 0) {\textbf{factorial(4)}\\4 $\times$ 6 = \textbf{24}};
+\draw[->, thick, frame] (r2) -- node[above, font=\scriptsize\ttfamily] {R2 = 6} (r3);
+\node[ret, fill=datac] (m) at (4*3.7, 0) {\textbf{main}\\result = 24};
+\draw[->, thick, frame] (r3) -- node[above, font=\scriptsize\ttfamily] {R2 = 24} (m);
+\end{tikzpicture}
