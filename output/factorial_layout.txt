@@ -1,0 +1,388 @@
+
+SPARTAN-16: program layout and execution of factorial(4)
+
+========================================================================
+ OUR PROGRAM IN BINARY (factorial.c, translated and encoded by hand)
+========================================================================
+  TEXT (instructions)
+    addr  binary (fields)        hex   assembly          comment
+  main:
+    0x00  1000 001 0 01000000    8240  LD R1, n          R1 = n
+    0x01  1110 001 0 00000000    E200  PUSH R1           pass n on the stack
+    0x02  1100 0000 00000111     C007  CALL factorial    R2 = factorial(n)
+    0x03  1110 001 1 00000000    E300  POP R1            take n off the stack
+    0x04  1001 010 0 01000001    9441  ST R2, result     result = R2
+    0x05  1111 010 0 00000000    F400  OUT R2            print result
+    0x06  0000 000000000000      0000  HALT              end of the program
+  factorial:
+    0x07  1000 001 1 111 00001   83E1  LD R1, [SP+1]     R1 = k
+    0x08  0111 011 000000001     7601  LI R3, 1          R3 = 1
+    0x09  1010 000 001 011 000   A058  CMP R1, R3        compare k with 1
+    0x0A  1011 0101 00001101     B50D  BGT recurse       k > 1: go to recurse
+    0x0B  0111 010 000000001     7401  LI R2, 1          answer = 1
+    0x0C  1101 000000000000      D000  RET               go back to the caller
+  recurse:
+    0x0D  0110 001 001 111111    627F  ADDI R1, R1, -1   R1 = k - 1
+    0x0E  1110 001 0 00000000    E200  PUSH R1           pass k - 1 on the stack
+    0x0F  1100 0000 00000111     C007  CALL factorial    R2 = factorial(k - 1)
+    0x10  1110 001 1 00000000    E300  POP R1            take k - 1 off the stack
+    0x11  1000 001 1 111 00001   83E1  LD R1, [SP+1]     R1 = k again
+    0x12  0011 010 001 010 000   3450  MUL R2, R1, R2    answer = k * R2
+    0x13  1101 000000000000      D000  RET               go back to the caller
+
+  DATA (global variables)
+    addr  binary                 hex   name
+    0x40  0000000000000100       0004  n
+    0x41  0000000000000000       0000  result
+
+========================================================================
+ MEMORY AFTER LOADING (before the first instruction runs)
+========================================================================
+  PC = 0x00   SP = 0x100   R1 = 0   R2 = 0   R3 = 0
+
+  STACK  0xA0-0xFF, grows down              SP = 0x100
+    empty (SP is above the top of RAM, so the first PUSH goes to 0xFF)
+
+  HEAP   0x60-0x9F, grows up
+    empty (our program never asks for heap memory, there is no malloc)
+
+  DATA   0x40-0x5F
+    addr  binary            hex   value  what it is
+    0x40  0000000000000100  0004      4  n
+    0x41  0000000000000000  0000      0  result
+    0x42-0x5F free
+
+  TEXT   0x00-0x3F
+    addr  binary            hex   instruction
+    0x00  1000001001000000  8240  LD R1, n          <- PC (next)
+    0x01  1110001000000000  E200  PUSH R1
+    0x02  1100000000000111  C007  CALL factorial
+    0x03  1110001100000000  E300  POP R1
+    0x04  1001010001000001  9441  ST R2, result
+    0x05  1111010000000000  F400  OUT R2
+    0x06  0000000000000000  0000  HALT
+    0x07  1000001111100001  83E1  LD R1, [SP+1]
+    0x08  0111011000000001  7601  LI R3, 1
+    0x09  1010000001011000  A058  CMP R1, R3
+    0x0A  1011010100001101  B50D  BGT recurse
+    0x0B  0111010000000001  7401  LI R2, 1
+    0x0C  1101000000000000  D000  RET
+    0x0D  0110001001111111  627F  ADDI R1, R1, -1
+    0x0E  1110001000000000  E200  PUSH R1
+    0x0F  1100000000000111  C007  CALL factorial
+    0x10  1110001100000000  E300  POP R1
+    0x11  1000001111100001  83E1  LD R1, [SP+1]
+    0x12  0011010001010000  3450  MUL R2, R1, R2
+    0x13  1101000000000000  D000  RET
+    0x14-0x3F free
+
+  Instructions that ran:
+    step  addr  instruction       what happened
+       1  0x00  LD R1, n          R1 <- M[0x40] (n) = 4
+       2  0x01  PUSH R1           SP <- 0xFF, M[0xFF] <- R1 = 4
+       3  0x02  CALL factorial    push return address 0x03, PC <- 0x07
+
+========================================================================
+ CALL 1: factorial(4)   memory right after the CALL
+========================================================================
+  PC = 0x07   SP = 0xFE   R1 = 4   R2 = 0   R3 = 0
+
+  STACK  0xA0-0xFF, grows down              SP = 0xFE
+    addr  binary            hex   value  what it is
+   *0xFF  0000000000000100  0004      4  k = 4 (argument)            | frame of factorial(4)
+   *0xFE  0000000000000011  0003      3  return to 0x03 in main      |  <- SP
+    0xA0-0xFD free
+
+  HEAP   0x60-0x9F, grows up
+    empty (our program never asks for heap memory, there is no malloc)
+
+  DATA   0x40-0x5F
+    addr  binary            hex   value  what it is
+    0x40  0000000000000100  0004      4  n
+    0x41  0000000000000000  0000      0  result
+    0x42-0x5F free
+
+  TEXT   0x00-0x3F  (never changes while the program runs)
+    addr  binary            hex   instruction
+    0x00  1000001001000000  8240  LD R1, n
+    0x01  1110001000000000  E200  PUSH R1
+    0x02  1100000000000111  C007  CALL factorial
+    0x03  1110001100000000  E300  POP R1
+    0x04  1001010001000001  9441  ST R2, result
+    0x05  1111010000000000  F400  OUT R2
+    0x06  0000000000000000  0000  HALT
+    0x07  1000001111100001  83E1  LD R1, [SP+1]     <- PC (next)
+    0x08  0111011000000001  7601  LI R3, 1
+    0x09  1010000001011000  A058  CMP R1, R3
+    0x0A  1011010100001101  B50D  BGT recurse
+    0x0B  0111010000000001  7401  LI R2, 1
+    0x0C  1101000000000000  D000  RET
+    0x0D  0110001001111111  627F  ADDI R1, R1, -1
+    0x0E  1110001000000000  E200  PUSH R1
+    0x0F  1100000000000111  C007  CALL factorial
+    0x10  1110001100000000  E300  POP R1
+    0x11  1000001111100001  83E1  LD R1, [SP+1]
+    0x12  0011010001010000  3450  MUL R2, R1, R2
+    0x13  1101000000000000  D000  RET
+    0x14-0x3F free
+
+  Instructions that ran:
+    step  addr  instruction       what happened
+       4  0x07  LD R1, [SP+1]     R1 <- M[0xFF] = 4
+       5  0x08  LI R3, 1          R3 <- 1
+       6  0x09  CMP R1, R3        compare 4 with 1, set flags
+       7  0x0A  BGT recurse       PC <- 0x0D (branch taken)
+       8  0x0D  ADDI R1, R1, -1   R1 <- 4 + (-1) = 3
+       9  0x0E  PUSH R1           SP <- 0xFD, M[0xFD] <- R1 = 3
+      10  0x0F  CALL factorial    push return address 0x10, PC <- 0x07
+
+========================================================================
+ CALL 2: factorial(3)   memory right after the CALL
+========================================================================
+  PC = 0x07   SP = 0xFC   R1 = 3   R2 = 0   R3 = 1
+
+  STACK  0xA0-0xFF, grows down              SP = 0xFC
+    addr  binary            hex   value  what it is
+    0xFF  0000000000000100  0004      4  k = 4 (argument)            | frame of factorial(4)
+    0xFE  0000000000000011  0003      3  return to 0x03 in main      |
+   *0xFD  0000000000000011  0003      3  k = 3 (argument)            | frame of factorial(3)
+   *0xFC  0000000000010000  0010     16  return to 0x10 in factorial |  <- SP
+    0xA0-0xFB free
+
+  HEAP   0x60-0x9F, grows up
+    empty (our program never asks for heap memory, there is no malloc)
+
+  DATA   0x40-0x5F
+    addr  binary            hex   value  what it is
+    0x40  0000000000000100  0004      4  n
+    0x41  0000000000000000  0000      0  result
+    0x42-0x5F free
+
+  TEXT   0x00-0x3F  (never changes while the program runs)
+    addr  binary            hex   instruction
+    0x00  1000001001000000  8240  LD R1, n
+    0x01  1110001000000000  E200  PUSH R1
+    0x02  1100000000000111  C007  CALL factorial
+    0x03  1110001100000000  E300  POP R1
+    0x04  1001010001000001  9441  ST R2, result
+    0x05  1111010000000000  F400  OUT R2
+    0x06  0000000000000000  0000  HALT
+    0x07  1000001111100001  83E1  LD R1, [SP+1]     <- PC (next)
+    0x08  0111011000000001  7601  LI R3, 1
+    0x09  1010000001011000  A058  CMP R1, R3
+    0x0A  1011010100001101  B50D  BGT recurse
+    0x0B  0111010000000001  7401  LI R2, 1
+    0x0C  1101000000000000  D000  RET
+    0x0D  0110001001111111  627F  ADDI R1, R1, -1
+    0x0E  1110001000000000  E200  PUSH R1
+    0x0F  1100000000000111  C007  CALL factorial
+    0x10  1110001100000000  E300  POP R1
+    0x11  1000001111100001  83E1  LD R1, [SP+1]
+    0x12  0011010001010000  3450  MUL R2, R1, R2
+    0x13  1101000000000000  D000  RET
+    0x14-0x3F free
+
+  Instructions that ran:
+    step  addr  instruction       what happened
+      11  0x07  LD R1, [SP+1]     R1 <- M[0xFD] = 3
+      12  0x08  LI R3, 1          R3 <- 1
+      13  0x09  CMP R1, R3        compare 3 with 1, set flags
+      14  0x0A  BGT recurse       PC <- 0x0D (branch taken)
+      15  0x0D  ADDI R1, R1, -1   R1 <- 3 + (-1) = 2
+      16  0x0E  PUSH R1           SP <- 0xFB, M[0xFB] <- R1 = 2
+      17  0x0F  CALL factorial    push return address 0x10, PC <- 0x07
+
+========================================================================
+ CALL 3: factorial(2)   memory right after the CALL
+========================================================================
+  PC = 0x07   SP = 0xFA   R1 = 2   R2 = 0   R3 = 1
+
+  STACK  0xA0-0xFF, grows down              SP = 0xFA
+    addr  binary            hex   value  what it is
+    0xFF  0000000000000100  0004      4  k = 4 (argument)            | frame of factorial(4)
+    0xFE  0000000000000011  0003      3  return to 0x03 in main      |
+    0xFD  0000000000000011  0003      3  k = 3 (argument)            | frame of factorial(3)
+    0xFC  0000000000010000  0010     16  return to 0x10 in factorial |
+   *0xFB  0000000000000010  0002      2  k = 2 (argument)            | frame of factorial(2)
+   *0xFA  0000000000010000  0010     16  return to 0x10 in factorial |  <- SP
+    0xA0-0xF9 free
+
+  HEAP   0x60-0x9F, grows up
+    empty (our program never asks for heap memory, there is no malloc)
+
+  DATA   0x40-0x5F
+    addr  binary            hex   value  what it is
+    0x40  0000000000000100  0004      4  n
+    0x41  0000000000000000  0000      0  result
+    0x42-0x5F free
+
+  TEXT   0x00-0x3F  (never changes while the program runs)
+    addr  binary            hex   instruction
+    0x00  1000001001000000  8240  LD R1, n
+    0x01  1110001000000000  E200  PUSH R1
+    0x02  1100000000000111  C007  CALL factorial
+    0x03  1110001100000000  E300  POP R1
+    0x04  1001010001000001  9441  ST R2, result
+    0x05  1111010000000000  F400  OUT R2
+    0x06  0000000000000000  0000  HALT
+    0x07  1000001111100001  83E1  LD R1, [SP+1]     <- PC (next)
+    0x08  0111011000000001  7601  LI R3, 1
+    0x09  1010000001011000  A058  CMP R1, R3
+    0x0A  1011010100001101  B50D  BGT recurse
+    0x0B  0111010000000001  7401  LI R2, 1
+    0x0C  1101000000000000  D000  RET
+    0x0D  0110001001111111  627F  ADDI R1, R1, -1
+    0x0E  1110001000000000  E200  PUSH R1
+    0x0F  1100000000000111  C007  CALL factorial
+    0x10  1110001100000000  E300  POP R1
+    0x11  1000001111100001  83E1  LD R1, [SP+1]
+    0x12  0011010001010000  3450  MUL R2, R1, R2
+    0x13  1101000000000000  D000  RET
+    0x14-0x3F free
+
+  Instructions that ran:
+    step  addr  instruction       what happened
+      18  0x07  LD R1, [SP+1]     R1 <- M[0xFB] = 2
+      19  0x08  LI R3, 1          R3 <- 1
+      20  0x09  CMP R1, R3        compare 2 with 1, set flags
+      21  0x0A  BGT recurse       PC <- 0x0D (branch taken)
+      22  0x0D  ADDI R1, R1, -1   R1 <- 2 + (-1) = 1
+      23  0x0E  PUSH R1           SP <- 0xF9, M[0xF9] <- R1 = 1
+      24  0x0F  CALL factorial    push return address 0x10, PC <- 0x07
+
+========================================================================
+ CALL 4: factorial(1)   memory right after the CALL
+========================================================================
+  PC = 0x07   SP = 0xF8   R1 = 1   R2 = 0   R3 = 1
+
+  STACK  0xA0-0xFF, grows down              SP = 0xF8
+    addr  binary            hex   value  what it is
+    0xFF  0000000000000100  0004      4  k = 4 (argument)            | frame of factorial(4)
+    0xFE  0000000000000011  0003      3  return to 0x03 in main      |
+    0xFD  0000000000000011  0003      3  k = 3 (argument)            | frame of factorial(3)
+    0xFC  0000000000010000  0010     16  return to 0x10 in factorial |
+    0xFB  0000000000000010  0002      2  k = 2 (argument)            | frame of factorial(2)
+    0xFA  0000000000010000  0010     16  return to 0x10 in factorial |
+   *0xF9  0000000000000001  0001      1  k = 1 (argument)            | frame of factorial(1)
+   *0xF8  0000000000010000  0010     16  return to 0x10 in factorial |  <- SP
+    0xA0-0xF7 free
+
+  HEAP   0x60-0x9F, grows up
+    empty (our program never asks for heap memory, there is no malloc)
+
+  DATA   0x40-0x5F
+    addr  binary            hex   value  what it is
+    0x40  0000000000000100  0004      4  n
+    0x41  0000000000000000  0000      0  result
+    0x42-0x5F free
+
+  TEXT   0x00-0x3F  (never changes while the program runs)
+    addr  binary            hex   instruction
+    0x00  1000001001000000  8240  LD R1, n
+    0x01  1110001000000000  E200  PUSH R1
+    0x02  1100000000000111  C007  CALL factorial
+    0x03  1110001100000000  E300  POP R1
+    0x04  1001010001000001  9441  ST R2, result
+    0x05  1111010000000000  F400  OUT R2
+    0x06  0000000000000000  0000  HALT
+    0x07  1000001111100001  83E1  LD R1, [SP+1]     <- PC (next)
+    0x08  0111011000000001  7601  LI R3, 1
+    0x09  1010000001011000  A058  CMP R1, R3
+    0x0A  1011010100001101  B50D  BGT recurse
+    0x0B  0111010000000001  7401  LI R2, 1
+    0x0C  1101000000000000  D000  RET
+    0x0D  0110001001111111  627F  ADDI R1, R1, -1
+    0x0E  1110001000000000  E200  PUSH R1
+    0x0F  1100000000000111  C007  CALL factorial
+    0x10  1110001100000000  E300  POP R1
+    0x11  1000001111100001  83E1  LD R1, [SP+1]
+    0x12  0011010001010000  3450  MUL R2, R1, R2
+    0x13  1101000000000000  D000  RET
+    0x14-0x3F free
+
+  Instructions that ran:
+    step  addr  instruction       what happened
+      25  0x07  LD R1, [SP+1]     R1 <- M[0xF9] = 1
+      26  0x08  LI R3, 1          R3 <- 1
+      27  0x09  CMP R1, R3        compare 1 with 1, set flags
+      28  0x0A  BGT recurse       branch not taken
+      29  0x0B  LI R2, 1          R2 <- 1
+      30  0x0C  RET               pop return address 0x10, PC <- 0x10
+      31  0x10  POP R1            R1 <- M[0xF9] = 1, SP <- 0xFA
+      32  0x11  LD R1, [SP+1]     R1 <- M[0xFB] = 2
+      33  0x12  MUL R2, R1, R2    R2 <- 2 x 1 = 2
+      34  0x13  RET               pop return address 0x10, PC <- 0x10
+      35  0x10  POP R1            R1 <- M[0xFB] = 2, SP <- 0xFC
+      36  0x11  LD R1, [SP+1]     R1 <- M[0xFD] = 3
+      37  0x12  MUL R2, R1, R2    R2 <- 3 x 2 = 6
+      38  0x13  RET               pop return address 0x10, PC <- 0x10
+      39  0x10  POP R1            R1 <- M[0xFD] = 3, SP <- 0xFE
+      40  0x11  LD R1, [SP+1]     R1 <- M[0xFF] = 4
+      41  0x12  MUL R2, R1, R2    R2 <- 4 x 6 = 24
+      42  0x13  RET               pop return address 0x03, PC <- 0x03
+      43  0x03  POP R1            R1 <- M[0xFF] = 4, SP <- 0x100
+      44  0x04  ST R2, result     M[0x41] (result) <- R2 = 24
+      45  0x05  OUT R2            output R2 = 24
+      46  0x06  HALT              processor halted
+
+========================================================================
+ ON THE WAY BACK (each RET, the answer is in R2)
+========================================================================
+  factorial(1) returns 1
+  factorial(2) returns 2 x factorial(1) = 2 x 1 = 2
+  factorial(3) returns 3 x factorial(2) = 3 x 2 = 6
+  factorial(4) returns 4 x factorial(3) = 4 x 6 = 24
+
+========================================================================
+ END OF THE PROGRAM (after HALT)
+========================================================================
+  PC = 0x07 (stopped)   SP = 0x100   R1 = 4   R2 = 24   R3 = 1
+
+  STACK  0xA0-0xFF, grows down              SP = 0x100
+    empty again (SP = 0x100). The old words below are still in RAM,
+    but they are no longer part of the stack.
+    addr  binary            hex   value  what it is
+    0xFF  0000000000000100  0004      4  popped (was k = 4)
+    0xFE  0000000000000011  0003      3  popped (was return to 0x03 in main)
+    0xFD  0000000000000011  0003      3  popped (was k = 3)
+    0xFC  0000000000010000  0010     16  popped (was return to 0x10 in factorial)
+    0xFB  0000000000000010  0002      2  popped (was k = 2)
+    0xFA  0000000000010000  0010     16  popped (was return to 0x10 in factorial)
+    0xF9  0000000000000001  0001      1  popped (was k = 1)
+    0xF8  0000000000010000  0010     16  popped (was return to 0x10 in factorial)
+    0xA0-0xF7 free
+
+  HEAP   0x60-0x9F, grows up
+    empty (our program never asks for heap memory, there is no malloc)
+
+  DATA   0x40-0x5F
+    addr  binary            hex   value  what it is
+    0x40  0000000000000100  0004      4  n
+   *0x41  0000000000011000  0018     24  result
+    0x42-0x5F free
+
+  TEXT   0x00-0x3F  (never changes while the program runs)
+    addr  binary            hex   instruction
+    0x00  1000001001000000  8240  LD R1, n
+    0x01  1110001000000000  E200  PUSH R1
+    0x02  1100000000000111  C007  CALL factorial
+    0x03  1110001100000000  E300  POP R1
+    0x04  1001010001000001  9441  ST R2, result
+    0x05  1111010000000000  F400  OUT R2
+    0x06  0000000000000000  0000  HALT
+    0x07  1000001111100001  83E1  LD R1, [SP+1]
+    0x08  0111011000000001  7601  LI R3, 1
+    0x09  1010000001011000  A058  CMP R1, R3
+    0x0A  1011010100001101  B50D  BGT recurse
+    0x0B  0111010000000001  7401  LI R2, 1
+    0x0C  1101000000000000  D000  RET
+    0x0D  0110001001111111  627F  ADDI R1, R1, -1
+    0x0E  1110001000000000  E200  PUSH R1
+    0x0F  1100000000000111  C007  CALL factorial
+    0x10  1110001100000000  E300  POP R1
+    0x11  1000001111100001  83E1  LD R1, [SP+1]
+    0x12  0011010001010000  3450  MUL R2, R1, R2
+    0x13  1101000000000000  D000  RET
+    0x14-0x3F free
+
+Program output: 24   (46 instructions, 4 recursive calls, stack grew down to 0xF8)

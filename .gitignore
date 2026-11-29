@@ -6,6 +6,9 @@ build/
 report/*.aux
 report/*.log
 report/*.out
+report/layout/*.aux
+report/layout/*.log
+report/layout/*.out
 
 # editor and OS files
 .DS_Store
@@ -13,4 +16,5 @@ report/*.out
 .idea/
 
 # the submission zip (run "make zip" to make it)
+CMPE_220_Final_Project.zip
 CMPE220_SPARTAN16.zip

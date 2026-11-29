@@ -9,6 +9,9 @@
  *     ./spartan list               list the programs
  *     ./spartan isa                print the instruction table
  *     ./spartan source add         print the program we wrote first (C or assembly)
+ *     ./spartan layout             assignment 2: factorial(4) and the four memory
+ *                                  segments at load, at each call and at the end
+ *     ./spartan layout --quiet     just print the answer of factorial(4)
  *
  * "run" shows the whole thing:
  *     1. the program we wrote first: add.asm (assembly) or multiply.c (C)
@@ -22,6 +25,7 @@
 #include "cpu.h"
 #include "display.h"
 #include "programs.h"
+#include "layout_show.h"
 
 static void usage(void)
 {
@@ -34,10 +38,12 @@ static void usage(void)
            "  list                    list the programs\n"
            "  isa                     print the instruction table\n"
            "  source PROGRAM          print the program we wrote first (C or assembly)\n"
+           "  layout [--quiet]        program layout: factorial(4) and the four memory segments\n"
            "\n"
            "programs:\n");
     for (i = 0; i < PROGRAM_COUNT; i++)
         printf("  %-10s %s\n", PROGRAMS[i].name, PROGRAMS[i].title);
+    printf("  %-10s %s\n", "factorial", "Recursive factorial(4), run with: spartan layout");
 }
 
 /* Accept "add", "add.asm" or "programs/add.asm": keep the part after the last '/'
@@ -94,6 +100,39 @@ static int cmd_run(const HandProgram *prog, int quiet)
     return 0;
 }
 
+/* Assignment 2: load factorial into the four segments and run it. Prints the
+ * segments after loading, right after every recursive call, and at the end. */
+static int cmd_layout(int quiet)
+{
+    static Run run;
+    int i, step = 0;
+    const Snapshot *prev = 0;
+
+    run_program(&run);
+    if (quiet) {
+        printf("Program output: %d\n", run.output);
+        return 0;
+    }
+
+    printf("\nSPARTAN-16: program layout and execution of factorial(4)\n\n");
+    show_program();
+
+    for (i = 0; i < run.snap_count; i++) {
+        const Snapshot *snap = &run.snaps[i];
+
+        show_steps(&run, step, snap->after_step);
+        step = snap->after_step;
+        if (snap->kind == SNAP_END)
+            show_returns(&run);
+        show_snapshot(&run, snap, prev);
+        prev = snap;
+    }
+
+    printf("Program output: %d   (%d instructions, %d recursive calls, stack grew down to 0x%02X)\n",
+           run.output, run.step_count, run.snaps[run.snap_count - 2].call_no, run.deepest_sp);
+    return 0;
+}
+
 static int cmd_isa(void)
 {
     int i;
@@ -134,7 +173,16 @@ int main(int argc, char **argv)
     if (text_equal(argv[1], "list")) {
         for (i = 0; i < PROGRAM_COUNT; i++)
             printf("%-10s %s  (%s)\n", PROGRAMS[i].name, PROGRAMS[i].title, PROGRAMS[i].source_file);
+        printf("%-10s %s  (%s)\n", "factorial", "Recursive factorial(4), run with: spartan layout",
+               "programs/factorial.c");
         return 0;
+    }
+    if (text_equal(argv[1], "layout")) {
+        if (argc > 3 || (argc == 3 && !text_equal(argv[2], "-q") && !text_equal(argv[2], "--quiet"))) {
+            usage();
+            return 2;
+        }
+        return cmd_layout(argc == 3);
     }
     if (!text_equal(argv[1], "run") && !text_equal(argv[1], "source")) {
         usage();
@@ -154,8 +202,17 @@ int main(int argc, char **argv)
     }
     if (target)
         prog = program_from_arg(target);
+    /* "run factorial" is the same as "layout" */
+    if (!prog && target && text_equal(argv[1], "run")) {
+        const char *p, *start = target;
+        for (p = target; *p; p++)
+            if (*p == '/')
+                start = p + 1;
+        if (text_equal(start, "factorial") || text_equal(start, "factorial.c"))
+            return cmd_layout(quiet);
+    }
     if (!prog) {
-        printf("error: %s needs a program name: add or multiply\n\n", argv[1]);
+        printf("error: %s needs a program name: add or multiply (factorial: spartan layout)\n\n", argv[1]);
         usage();
         return 2;
     }
